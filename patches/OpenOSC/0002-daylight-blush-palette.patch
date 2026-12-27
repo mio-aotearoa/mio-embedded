@@ -1,0 +1,14 @@
+diff --git a/src/ui/components/scope_styles.cpp b/src/ui/components/scope_styles.cpp
+--- a/src/ui/components/scope_styles.cpp
++++ b/src/ui/components/scope_styles.cpp
+@@ -10,8 +10,8 @@
+ constexpr uint32_t schemes[unsigned(ScopeScheme::Count) - 1][SchemeRoles] = {
+     // High contrast
+     {0x000000, 0x141414, 0xffffff, 0xc8c8c8, 0x404040, 0xffff00, 0x00e5ff, 0xff4dff, 0xb8b8ff, 0xffffff, 0, 0x00ff9c},
+-    // Daylight
+-    {0xf8fafc, 0xe2e8f0, 0x0f172a, 0x475569, 0xcbd5e1, 0xb45309, 0x0369a1, 0x047857, 0x6d28d9, 0x0f172a, 0, 0x1d4ed8},
++    // Daylight: a soft blush light scheme to match the stock rose dark palette.
++    {0xfdf2f7, 0xf7e3ee, 0x3b2233, 0x7a556e, 0xe9ccdc, 0xc0266a, 0x3b5b9e, 0x1f7f68, 0x7b4bb8, 0x3b2233, 0, 0xa83b78},
+     // Amber
+     {0x0d0800, 0x1f1405, 0xffc46b, 0xa87a3a, 0x3d2a10, 0xffb238, 0xff6b3d, 0xfde047, 0xe9e3d3, 0xfff1d6, 0, 0xffd27a}};
+ uint32_t themeColor(const Theme &t, R role) {
