@@ -70,6 +70,5 @@ Do not land pure formatting-only diffs in patches.
 * **TactileBrowser** (Lexbor via `dir`) — encoding tables `const` (DRAM → flash).
 * **TactileBrowserCore** — text style hook; default ink-on-paper colours.
 * **esp32-ai** — `LLM_DEQ_ROW` for SD-backed weights.
-* **OpenOSC** — `0001` soft rose/plum stock (dark) palette (`theme.hpp`,
-  `theme_colors.hpp`, `theme_defaults.cpp`); `0002` soft blush Daylight (light)
-  scheme (`scope_styles.cpp`). The ZT706S default dark and light UI colours.
+* **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
+  `theme_defaults.cpp`); the ZT706S default UI colours.
