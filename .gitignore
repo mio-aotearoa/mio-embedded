@@ -1,3 +1,6 @@
+# Upstream sources are materialized from flake.lock by scripts/sync-third-party.sh.
+/third_party/
+
 # PlatformIO core dir (toolchains, frameworks, libraries) — ~1 GB.
 .platformio/
 third_party/wadamesh/.pio/

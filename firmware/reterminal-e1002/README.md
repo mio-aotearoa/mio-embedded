@@ -34,7 +34,7 @@ instructions](https://docs.espressif.com/projects/esp-idf/en/v6.0/esp32s3/get-st
 `nix develop` supplies Node.js, CMake, Ninja and esptool.
 
 ```bash
-git submodule update --init --recursive
+./scripts/patches.sh sync
 export IDF_TOOLS_PATH="$PWD/.toolchains/espressif"
 . ./.toolchains/esp-idf/export.sh
 nix shell nixpkgs#cmake nixpkgs#ninja -c \

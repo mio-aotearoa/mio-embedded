@@ -3,7 +3,7 @@
 // Basic JavaScript support: inline <script> blocks executed with Duktape.
 //
 // Duktape is an embeddable ES5.1 engine (~350 KB of flash here, no JIT, no ICU)
-// pinned as a submodule in third_party/duktape — the same engine TactileBrowser's
+// pinned as the flake.lock input `duktape` (fetched to build/duktape) — the same engine TactileBrowser's
 // own ESP32 build uses. It gives pages the language they actually use: var/let,
 // functions, arrays, objects, while/for, string methods, JSON.
 //

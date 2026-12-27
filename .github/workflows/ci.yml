@@ -19,8 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v27
         with:
-          submodules: recursive
+          extra_nix_config: |
+            experimental-features = nix-command flakes
       - name: Apply every series
         run: ./scripts/patches.sh apply
       - name: No series may conflict
@@ -38,14 +40,14 @@ jobs:
     needs: patch-series
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: recursive
       - uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - name: nixfmt
         run: nix develop -c nixfmt --check flake.nix
+      - name: Sync third_party from flake.lock
+        run: ./scripts/patches.sh sync
       # E1002 variant/radio guards are pure Python; they need no IDF.
       - name: E1002 host tests
         run: python3 -m unittest discover -s firmware/reterminal-e1002/test -v
@@ -66,8 +68,6 @@ jobs:
     # baseline is the only honest gate: the series must add no new failure.
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: recursive
       - uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: |
@@ -110,8 +110,6 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
-        with:
-          submodules: recursive
       - uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: |
@@ -124,7 +122,7 @@ jobs:
           path: |
             .platformio
             build/duktape
-          key: platformio-${{ hashFiles('patches/wadamesh/*.patch', 'third_party/wadamesh/platformio.ini') }}
+          key: platformio-${{ hashFiles('patches/wadamesh/*.patch', 'flake.lock') }}
           restore-keys: platformio-
       # nixpkgs' Linux `pio` is a bubblewrap sandbox wrapper, and Ubuntu 24.04
       # runners restrict unprivileged user namespaces. Without this, every
@@ -136,10 +134,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 ||
             sudo sysctl -w kernel.unprivileged_userns_clone=1
       # If the build dies before PlatformIO starts, this says why in one screen.
-      - name: Submodule state
+      - name: Source state
         run: |
-          git -C third_party/wadamesh rev-parse --short HEAD
-          git -C third_party/wadamesh remote -v | head -2
+          ./scripts/sync-third-party.sh
+          python3 -c 'import json; print("wadamesh rev:", json.load(open("flake.lock"))["nodes"]["wadamesh"]["locked"]["rev"])'
           git -C third_party/wadamesh status --short | head -5
           ls third_party/wadamesh/platformio.ini third_party/wadamesh/scripts/build/pre_gen_baked.py
       # Separate step so a broken devShell is obvious instead of surfacing as a

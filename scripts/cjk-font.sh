@@ -16,7 +16,7 @@ tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
 command -v npx >/dev/null || { echo "error: npx (Node) required for lv_font_conv" >&2; exit 1; }
-[ -f "$hzs" ] || { echo "error: missing $hzs (checkout lvgl_pinyin_ime)" >&2; exit 1; }
+[ -f "$hzs" ] || { echo "error: missing $hzs (run ./scripts/patches.sh sync)" >&2; exit 1; }
 
 # Subset OTF (~16 MB) — enough glyphs for the pinyin charset + kana.
 font_url="https://cdn.jsdelivr.net/gh/notofonts/noto-cjk@main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf"

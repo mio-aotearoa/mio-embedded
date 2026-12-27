@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Host API around third_party/esp32s3-arcade-3d (patched submodule).
+// Host API around third_party/esp32s3-arcade-3d (pinned in flake.lock, patched).
 #pragma once
 
 #include <stdint.h>

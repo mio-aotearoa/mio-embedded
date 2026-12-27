@@ -1,26 +1,32 @@
 # Nix flake for the T-Deck Plus firmware.
 #
-# The firmware is wadamesh (pinned submodule) plus this repository's Kiwix app,
-# wired in by patches/wadamesh/. Nix cannot run PlatformIO inside the build
-# sandbox: it downloads the espressif32 platform, the Xtensa toolchain and the
-# libraries from the PlatformIO registry, and a sandboxed build has no network.
-# So the flake exposes:
+# The firmware is wadamesh plus this repository's Kiwix app, wired in by
+# patches/wadamesh/. Upstream sources are pinned in flake.lock as flake inputs
+# (flake = false); scripts/sync-third-party.sh copies them into third_party/ for
+# the patch series and the PlatformIO build.
+#
+# Nix cannot run PlatformIO inside the build sandbox: it downloads the
+# espressif32 platform, the Xtensa toolchain and the libraries from the
+# PlatformIO registry, and a sandboxed build has no network. So the flake
+# exposes:
 #
 #   nix build              hermetic host tests: ZIM parser, browser JS, AirDrop
 #   nix run .#firmware     build the real firmware (network, uses PlatformIO)
 #   nix develop            same toolchain as `nix run .#firmware`, interactive
 #
-# The builder runs on the checkout it is invoked from, so it sees the submodules
-# and can apply the patch series; it never touches the Nix store copy.
+# The builder runs on the checkout it is invoked from, materializes third_party
+# from the locked flake inputs, and applies the patch series; it never touches
+# the Nix store copy.
 {
   description = "T-Deck Plus firmware: wadamesh base + Kiwix ZIM app";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # Pinned exactly like third_party/zstd (git submodule); the parser's host
-    # test links the real decompressor, not a stub.
+    # Upstream source repositories. Revisions live only in flake.lock:
+    #   nix flake update wadamesh
+    #   ./scripts/patches.sh rebase wadamesh
     zstd = {
-      url = "github:facebook/zstd/916e8e70b33317d469a41ee837e47317807815c8";
+      url = "github:facebook/zstd";
       flake = false;
     };
     # Duktape's git repo ships raw sources only, and the amalgamation is what the
@@ -28,6 +34,64 @@
     # pins by SHA-256 for the device build, so the host test runs the same engine.
     duktape = {
       url = "https://duktape.org/duktape-2.7.0.tar.xz";
+      flake = false;
+    };
+    wadamesh = {
+      url = "github:jade-on-mesh/wadamesh-tak";
+      flake = false;
+    };
+    esp32-photoframe = {
+      url = "github:aitjcize/esp32-photoframe";
+      flake = false;
+    };
+    esp32-drop = {
+      url = "github:s-iwaki-d/ESP32Drop";
+      flake = false;
+    };
+    foa = {
+      url = "github:esp32-open-mac/FoA";
+      flake = false;
+    };
+    esp-wifi-hal = {
+      url = "github:esp32-open-mac/esp-wifi-hal";
+      flake = false;
+    };
+    esp32-ai = {
+      url = "github:slvDev/esp32-ai";
+      flake = false;
+    };
+    esp32s3-arcade-3d = {
+      url = "github:davidmonterocrespo24/esp32s3-arcade-3d";
+      flake = false;
+    };
+    voxel-flight = {
+      url = "github:lewtheegg/voxel-flight";
+      flake = false;
+    };
+    neocalculator = {
+      url = "github:El-EnderJ/NeoCalculator";
+      flake = false;
+    };
+    lvgl-pinyin-ime = {
+      url = "github:VanillaNahida/lvgl_pinyin_ime";
+      flake = false;
+    };
+    tactile-browser = {
+      url = "github:NellowTCS/TactileBrowser";
+      flake = false;
+    };
+    # TactileBrowser's nested repositories, pinned as first-class inputs so its
+    # full tree comes from flake.lock too.
+    elk = {
+      url = "github:cesanta/elk";
+      flake = false;
+    };
+    lvgl = {
+      url = "github:lvgl/lvgl";
+      flake = false;
+    };
+    lexbor = {
+      url = "github:NellowTCS/lexbor";
       flake = false;
     };
   };
@@ -38,6 +102,20 @@
       nixpkgs,
       zstd,
       duktape,
+      wadamesh,
+      esp32-photoframe,
+      esp32-drop,
+      foa,
+      esp-wifi-hal,
+      esp32-ai,
+      esp32s3-arcade-3d,
+      voxel-flight,
+      neocalculator,
+      lvgl-pinyin-ime,
+      tactile-browser,
+      elk,
+      lvgl,
+      lexbor,
       ...
     }:
     let
@@ -67,6 +145,48 @@
           # Prefer the C/C++ toolchain from stdenv so Darwin uses the clang
           # that Nix wires for the platform; fall back to gcc/g++ names below.
           cc = pkgs.stdenv.cc;
+
+          # The third_party/ tree, materialized from the locked flake inputs.
+          # Nested TactileBrowser repos (elk/lvgl/lexbor) are placed where
+          # the browser build expects them.
+          thirdParty = pkgs.stdenvNoCC.mkDerivation {
+            pname = "tdeck-third-party-sources";
+            version = "1";
+            dontUnpack = true;
+            dontFixup = true;
+            buildPhase = ''
+              runHook preBuild
+              mkdir -p $out
+              cp -r ${wadamesh} $out/wadamesh
+              cp -r ${esp32-photoframe} $out/esp32-photoframe
+              cp -r ${esp32-drop} $out/ESP32Drop
+              cp -r ${foa} $out/FoA
+              cp -r ${esp-wifi-hal} $out/esp-wifi-hal
+              cp -r ${esp32-ai} $out/esp32-ai
+              cp -r ${esp32s3-arcade-3d} $out/esp32s3-arcade-3d
+              cp -r ${voxel-flight} $out/voxel-flight
+              cp -r ${neocalculator} $out/neocalculator
+              cp -r ${lvgl-pinyin-ime} $out/lvgl_pinyin_ime
+              cp -r ${zstd} $out/zstd
+              cp -r ${tactile-browser} $out/TactileBrowser
+              chmod -R u+w $out/TactileBrowser
+              rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
+                $out/TactileBrowser/tactilebrowser_core/lvgl \
+                $out/TactileBrowser/tactilebrowser_core/lexbor
+              cp -r ${elk} $out/TactileBrowser/tactilebrowser_core/elk
+              cp -r ${lvgl} $out/TactileBrowser/tactilebrowser_core/lvgl
+              cp -r ${lexbor} $out/TactileBrowser/tactilebrowser_core/lexbor
+              chmod -R u+w $out
+              runHook postBuild
+            '';
+            installPhase = "true";
+            meta = with pkgs.lib; {
+              description = "Upstream T-Deck/E1002 sources pinned in flake.lock";
+              license = licenses.gpl3Plus;
+              platforms = platforms.unix;
+            };
+          };
+
           hostTests = pkgs.stdenv.mkDerivation {
             pname = "tdeck-kiwix-host-tests";
             version = "0.1.0";
@@ -148,19 +268,16 @@
             ];
             text = ''
               # Run from the repository checkout, not from the store copy: the
-              # patch series writes into third_party/wadamesh, and PlatformIO
-              # keeps its downloads in .platformio/.
+              # patch series writes into third_party/, and PlatformIO keeps its
+              # downloads in .platformio/.
               root="$(pwd)"
-              if [ ! -d "$root/firmware/tdeck-plus" ] || [ ! -d "$root/third_party" ]; then
+              if [ ! -d "$root/firmware/tdeck-plus" ]; then
                 echo "error: run this from the repository root (firmware/tdeck-plus not found)" >&2
-                exit 1
-              fi
-              if [ ! -e "$root/third_party/wadamesh/platformio.ini" ]; then
-                echo "error: submodules are missing; run: git submodule update --init --recursive" >&2
                 exit 1
               fi
 
               cd "$root"
+              ./scripts/sync-third-party.sh --from "${thirdParty}"
               ./scripts/patches.sh apply wadamesh TactileBrowser TactileBrowserCore \
                 esp32-ai esp32s3-arcade-3d voxel-flight
               ./scripts/duktape.sh
@@ -170,7 +287,7 @@
               export SSL_CERT_FILE="''${SSL_CERT_FILE:-${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt}"
               mkdir -p "$PLATFORMIO_CORE_DIR"
 
-              echo "==> wadamesh base: $(git -C third_party/wadamesh rev-parse --short HEAD) ($(git -C third_party/wadamesh remote get-url origin))"
+              echo "==> wadamesh rev: $(python3 -c 'import json; print(json.load(open("flake.lock"))["nodes"]["wadamesh"]["locked"]["rev"])')"
               echo "==> PlatformIO core dir: $PLATFORMIO_CORE_DIR"
               cd third_party/wadamesh
               exec pio run -e "''${PIOENV:-LilyGo_TDeck_companion_radio_touch}" "$@"
@@ -185,6 +302,7 @@
         {
           default = hostTests;
           host-tests = hostTests;
+          third-party = thirdParty;
           tdeck-builder = tdeckBuilder;
         }
       );
@@ -236,7 +354,7 @@
               export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               # Expand at shell time — a Nix attr would leave a literal '$PWD/...'.
               export PLATFORMIO_CORE_DIR="''${PLATFORMIO_CORE_DIR:-$PWD/.platformio}"
-              echo "T-Deck Plus: nix run .#firmware   or   firmware/tdeck-plus/build.sh"
+              echo "T-Deck Plus: ./scripts/patches.sh sync; nix run .#firmware   or   firmware/tdeck-plus/build.sh"
               echo "E1002: source \$IDF_PATH/export.sh && firmware/reterminal-e1002/build.sh"
               echo "PlatformIO core dir: $PLATFORMIO_CORE_DIR"
             '';
@@ -252,6 +370,5 @@
       );
 
       formatter = forAllSystems ({ pkgs, ... }: pkgs.nixfmt);
-
     };
 }

@@ -10,7 +10,7 @@
 
 #include "AppPage.h"
 #include "i18n.h"
-#include "ChemDatabase.h"  // third_party/neocalculator (pinned submodule), GPL-3.0-or-later
+#include "ChemDatabase.h"  // third_party/neocalculator (pinned in flake.lock), GPL-3.0-or-later
 
 #include <lvgl.h>
 

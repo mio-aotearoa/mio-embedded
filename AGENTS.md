@@ -4,7 +4,8 @@
 
 When adding or changing firmware apps:
 
-1. **Reuse first.** Prefer a pinned `third_party/` submodule, an already-linked
+1. **Reuse first.** Prefer a pinned upstream source (flake input in `flake.lock`,
+   synced to `third_party/`), an already-linked
    wadamesh `lib_deps` library, or a well-known open-source piece (protocol
    spec + established parser) over a new naive implementation.
 2. **Share common code inside this firmware.** Do not copy the same helper into
@@ -19,8 +20,9 @@ When adding or changing firmware apps:
    underlying work (parse / transfer / render / game tick). Caps and
    documented limits are fine; empty handlers and fake success are not.
 4. **Host + patch, do not vendor engines.** Games and large runtimes stay as
-   submodules under `third_party/` with a thin AppPage host here and a small
-   series under `patches/`. Do not copy engine trees into `firmware/`.
+   flake inputs in `flake.lock` (synced to `third_party/`) with a thin AppPage
+   host here and a small series under `patches/`. Do not copy engine trees into
+   `firmware/`.
 5. **Use libs already in the T-Deck env** when they fit, e.g. **ArduinoJson**
    for JSON (LocalSend), **HTTPClient** via `common/http_fetch` /
    `http_download`, **Lexbor** (TactileBrowser) for HTML, **zstd** for ZIM

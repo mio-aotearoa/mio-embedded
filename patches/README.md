@@ -1,19 +1,22 @@
 # Patch series
 
-Upstream stays in `third_party/` submodules. Changes live here as numbered
-patches against the pinned commit.
+Upstream revisions live only in `flake.lock` (flake inputs). `scripts/sync-third-party.sh`
+materializes `third_party/` from those locked inputs. Changes live here as numbered
+patches against the pinned revision.
 
 ```
 patches/<project>/series
 patches/<project>/NNNN-name.patch
-patches/<project>/dir          # optional nested submodule path
+patches/<project>/dir          # optional nested path
 ```
 
 ```bash
+./scripts/patches.sh sync
 ./scripts/patches.sh apply
 ./scripts/patches.sh status
-./scripts/patches.sh rebase <project> <upstream-ref>
-./scripts/patches.sh refresh <project>   # after editing an applied worktree
+nix flake update <input>               # bump the rev in flake.lock
+./scripts/patches.sh rebase <project>  # resync from flake.lock and re-apply the series
+./scripts/patches.sh refresh <project> # after editing an applied worktree
 ```
 
 Before `refresh` on wadamesh, restore generated `src/ui-touch/i18n_builtin.h`

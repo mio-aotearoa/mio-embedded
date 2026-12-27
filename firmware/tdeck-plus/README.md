@@ -14,8 +14,8 @@ PlatformIO env by `patches/wadamesh/`.
 | LocalSend | `localsend/` | protocol v2 send + receive; ArduinoJson + HTTP |
 | Download | `downloader/` | any HTTP(S) URL → SD |
 | Elements | `periodic/` | NeoCalculator `ChemDatabase.h` |
-| OutRun | `arcade3d/` | fullscreen host + TFT shim; Enter selects, Q exits; engine submodule |
-| Voxel Flight | `voxel_flight/` | host; engine submodule |
+| OutRun | `arcade3d/` | fullscreen host + TFT shim; Enter selects, Q exits; engine from flake.lock |
+| Voxel Flight | `voxel_flight/` | host; engine from flake.lock |
 
 Shared under `common/`: `http_fetch`, `http_download`, `sd_atomic`,
 `task_spawn`, `psram_alloc`, `game_steer`, `game_canvas`, `url_util`,
@@ -31,7 +31,7 @@ patches/wadamesh/      app wiring, drawer, trackball/swipe controls, and setting
 patches/esp32-ai/      LLM_DEQ_ROW hook for SD-backed TinyStories weights
 patches/esp32s3-arcade-3d/   upstream main compatibility and game behavior
 patches/voxel-flight/        RGB565 host framebuffer and PSRAM plane buffers
-third_party/wadamesh|esp32s3-arcade-3d|voxel-flight|…
+third_party/            synced from flake.lock (wadamesh, arcade-3d, voxel-flight, …)
 ```
 
 Engines are not vendored: pin + patch only.
@@ -39,7 +39,7 @@ Engines are not vendored: pin + patch only.
 ## Build
 
 ```bash
-git submodule update --init --recursive
+./scripts/patches.sh sync               # materialize third_party/ from flake.lock
 firmware/tdeck-plus/build.sh            # LilyGo_TDeck_companion_radio_touch
 firmware/tdeck-plus/build.sh -t upload
 nix run .#firmware

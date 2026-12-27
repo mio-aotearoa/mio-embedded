@@ -14,7 +14,7 @@ spec.loader.exec_module(build)
 
 
 def patched_source(project, relative):
-    """Exercise committed patches without changing the submodule worktree."""
+    """Exercise committed patches without changing the third_party worktree."""
     pristine = subprocess.check_output(
         ["git", "-C", str(ROOT / "third_party" / project), "show", f"HEAD:{relative}"]
     )

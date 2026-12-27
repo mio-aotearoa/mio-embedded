@@ -43,7 +43,7 @@ else
 fi
 
 [ -d "$ESP" ] || {
-    echo "error: third_party/esp32-ai missing; init the submodule" >&2
+    echo "error: third_party/esp32-ai missing; run ./scripts/patches.sh sync" >&2
     exit 1
 }
 

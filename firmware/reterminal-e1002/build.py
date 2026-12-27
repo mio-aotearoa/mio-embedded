@@ -140,6 +140,7 @@ def build_open(build_dir):
             "(see firmware/reterminal-e1002-open/README.md)"
         )
     # ESP32-S3 support lives in local FoA / esp-wifi-hal patches.
+    run([ROOT / "scripts" / "sync-third-party.sh"])
     run([ROOT / "scripts" / "patches.sh", "apply", "esp-wifi-hal", "FoA"])
 
     out = Path(build_dir).resolve() / "e1002-open"
@@ -169,10 +170,11 @@ def build_open(build_dir):
 def prepare_idf(skip_assets):
     if not shutil.which("idf.py"):
         sys.exit("idf.py not found; source ESP-IDF release-v6.0 export.sh first")
+    run([ROOT / "scripts" / "sync-third-party.sh"])
     if not (PHOTOFRAME / "main").is_dir():
-        sys.exit("third_party/esp32-photoframe is missing; run git submodule update --init")
+        sys.exit("third_party/esp32-photoframe is missing; run ./scripts/patches.sh sync")
     if not (ROOT / "third_party/ESP32Drop/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp").is_file():
-        sys.exit("third_party/ESP32Drop is missing; run git submodule update --init")
+        sys.exit("third_party/ESP32Drop is missing; run ./scripts/patches.sh sync")
     run([ROOT / "scripts" / "patches.sh", "apply", "esp32-photoframe", "ESP32Drop"])
     if not skip_assets:
         run([sys.executable, "build.py", "--board", BOARD,

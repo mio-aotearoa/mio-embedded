@@ -3,10 +3,11 @@
 ## Layout
 
 ```
-third_party/          pinned submodules (wadamesh-tak, zstd, photoframe, Drop,
-                      FoA, TactileBrowser, esp32-ai, arcade-3d, voxel-flight, …)
+third_party/          upstream sources materialized from flake.lock inputs
+                      (wadamesh-tak, zstd, photoframe, Drop, FoA, TactileBrowser,
+                      esp32-ai, arcade-3d, voxel-flight, …)
 components/           ESP-IDF bits for E1002 (esp32drop_compat, airdrop_bridge)
-patches/<project>/    quilt-style series; dirty submodule = series applied
+patches/<project>/    quilt-style series; dirty tree = series applied
 firmware/tdeck-plus/  T-Deck apps + build.sh
 firmware/reterminal-e1002{,-open}/
 scripts/patches.sh
@@ -26,7 +27,7 @@ integration is `patches/wadamesh/` only (no fork of UI/radio logic).
 | LocalSend | Protocol v2 on `:53317`; ArduinoJson + WiFi/HTTPClient (no ESP32 LS lib) |
 | Download | Same downloader worker, arbitrary URL |
 | Elements | NeoCalculator `ChemDatabase.h` grid |
-| OutRun / Voxel | Submodule engines + AppPage hosts; 1:1 RGB565, no stretch |
+| OutRun / Voxel | Pinned engines (flake.lock) + AppPage hosts; 1:1 RGB565, no stretch |
 
 Shared under `firmware/tdeck-plus/common/`: `http_fetch` (HTTPS+redirects),
 `http_download` + `sd_atomic` (`.part` then rename), `task_spawn` (static
@@ -60,6 +61,6 @@ Bridge: `components/airdrop_bridge` → photoframe display. See
 ## Build
 
 * `nix build` / `.#host-tests` — hermetic ZIM (and companion) host tests.
-* `nix run .#firmware` — apply patches, `pio run` (needs network for PlatformIO
-  cache in `.platformio/`).
+* `nix run .#firmware` — sync `third_party/` from `flake.lock`, apply patches,
+  `pio run` (needs network for PlatformIO cache in `.platformio/`).
 * E1002: IDF export + `firmware/reterminal-e1002/build.sh`.

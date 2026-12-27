@@ -1,8 +1,8 @@
 # meshcore-tdeck-and-photoframe
 
-Two ESP32-S3 firmwares built from pinned upstream submodules plus local patch
-series (`patches/`, `scripts/patches.sh`). Nothing upstream is copied into the
-tree.
+Two ESP32-S3 firmwares built from upstream sources pinned in `flake.lock` plus
+local patch series (`patches/`, `scripts/patches.sh`). Nothing upstream is copied
+into the tree.
 
 | Firmware | Hardware | What runs |
 |---|---|---|
@@ -10,11 +10,12 @@ tree.
 | [`firmware/reterminal-e1002`](firmware/reterminal-e1002) | Seeed reTerminal E1002 | photoframe + AirDrop (`switch` / `coex`) and FoA open concurrent radio |
 
 ```bash
-git clone --recurse-submodules <this-repo> && cd <this-repo>
+git clone <this-repo> && cd <this-repo>
+./scripts/patches.sh sync    # materialize third_party/ from flake.lock
 ./scripts/patches.sh apply
 ./scripts/patches.sh status
-git -C third_party/wadamesh fetch origin
-./scripts/patches.sh rebase wadamesh origin/main  # configured project upstream
+nix flake update wadamesh    # bump the upstream rev in flake.lock only
+./scripts/patches.sh rebase wadamesh
 ```
 
 Details: [`docs/architecture.md`](docs/architecture.md),
@@ -22,18 +23,19 @@ Details: [`docs/architecture.md`](docs/architecture.md),
 
 ## T-Deck Plus
 
-Base: `jade-on-mesh/wadamesh-tak` (`third_party/wadamesh`). Apps live under
+Base: `jade-on-mesh/wadamesh-tak` (flake input `wadamesh`, synced to
+`third_party/wadamesh`). Apps live under
 `firmware/tdeck-plus/` and are wired in by `patches/wadamesh/` (build filter,
-drawer tiles, Reader bridge, Wi‑Fi-off-on-battery). Game engines are submodules
-(`esp32s3-arcade-3d`, `voxel-flight`) with small host patches; hosts stay in
-this repo.
+drawer tiles, Reader bridge, Wi‑Fi-off-on-battery). Game engines are flake
+inputs (`esp32s3-arcade-3d`, `voxel-flight`) with small host patches; hosts stay
+in this repo.
 
 **Web** = wadamesh Reader (text). **Browser** = Lexbor via pinned
 TactileBrowser core (`firmware/tdeck-plus/browser/`). LocalSend send+receive is
 ours (protocol v2). Shared HTTP(S)→SD downloads: `common/http_download.cpp`.
 
 ```bash
-git submodule update --init --recursive
+./scripts/patches.sh sync
 nix run .#firmware
 nix run .#firmware -- -t upload
 # or
@@ -65,4 +67,4 @@ nix build .#host-tests \
 
 wadamesh / MeshCore fork / esp32-photoframe / this repo’s own code — GPL-3.0.
 ESP32Drop — 0BSD. FoA — MIT OR Apache-2.0. zstd — BSD-3 / GPL-2. See each
-`third_party/*/LICENSE`.
+synced `third_party/*/LICENSE`.

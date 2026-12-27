@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the libgooglepinyin binary dictionary (dict_pinyin.dat).
 #
-# The engine and the source word lists both live in the pinned
-# third_party/lvgl_pinyin_ime submodule, so nothing is vendored here. The output
-# is a card asset, not source: copy it to /sd/ime/dict_pinyin.dat.
+# The engine and the source word lists both come from the pinned
+# third_party/lvgl_pinyin_ime tree (flake.lock), so nothing is vendored here. The
+# output is a card asset, not source: copy it to /sd/ime/dict_pinyin.dat.
 #
 # Usage: scripts/pinyin-dict.sh [output-path]
 set -euo pipefail
@@ -16,7 +16,7 @@ hzs="$ime/data/dict/valid_utf16.txt"
 out="${1:-$root/out/ime/dict_pinyin.dat}"
 
 for f in "$raw" "$hzs" "$eng/tools/pinyinime_dictbuilder.cpp"; do
-    [ -f "$f" ] || { echo "missing $f (is the submodule checked out?)" >&2; exit 1; }
+    [ -f "$f" ] || { echo "missing $f (run ./scripts/patches.sh sync)" >&2; exit 1; }
 done
 
 mkdir -p "$(dirname "$out")"
