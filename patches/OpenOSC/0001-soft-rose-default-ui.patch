@@ -1,0 +1,51 @@
+diff --git a/include/openosc/settings/theme_colors.hpp b/include/openosc/settings/theme_colors.hpp
+--- a/include/openosc/settings/theme_colors.hpp
++++ b/include/openosc/settings/theme_colors.hpp
+@@ -17,7 +17,7 @@
+     // The palette colour an element takes when theme.json gives it none of its own: its colour in
+     // Theme::defaults() (the stock accent, CH1 or generator colour) tells which.
+     static constexpr Role followed(uint32_t stock) {
+-        return stock == 0x38bdf8 ? Accent : stock == 0xfacc15 ? Channel1 : stock == 0xfb923c ? Generator : Foreground;
++        return stock == 0xf28fb8 ? Accent : stock == 0xf7b6d2 ? Channel1 : stock == 0xf6c1a8 ? Generator : Foreground;
+     }
+     // The colours into `theme`, and into each element whose colour followed the old palette; a colour of
+     // its own stays. Two palette colours can be equal: the one the stock element takes goes first.
+diff --git a/include/openosc/settings/theme.hpp b/include/openosc/settings/theme.hpp
+--- a/include/openosc/settings/theme.hpp
++++ b/include/openosc/settings/theme.hpp
+@@ -28,12 +28,13 @@
+     // In the padding before `plot`: SRAM4 holds three themes and has no byte to spare (Theme keeps its size).
+     plot::ChannelFilters filters;
+     plot::Options plot;
+-    uint32_t background = 0x0b1120, foreground = 0xe2e8f0, accent = 0x38bdf8;
+-    uint32_t grid = 0x243449, channel1 = 0xfacc15, channel2 = 0x38bdf8;
+-    uint32_t panel = 0x132034, muted = 0x94a3b8, generator = 0xfb923c;
+-    // MATH in the palette's Green: apart from CH1's yellow, CH2's sky and the reference violet (#184).
+-    static constexpr uint32_t StockMath = 0x4ade80;
+-    uint32_t math=StockMath,reference=0xa78bfa,cursor=0xe2e8f0;
++    // Stock palette: a soft plum and rose scheme (blush text, rose accent, blossom CH1, periwinkle CH2).
++    uint32_t background = 0x1e1424, foreground = 0xfbe9f4, accent = 0xf28fb8;
++    uint32_t grid = 0x483251, channel1 = 0xf7b6d2, channel2 = 0xa8c8f0;
++    uint32_t panel = 0x2e1f36, muted = 0xc7a8c4, generator = 0xf6c1a8;
++    // MATH in a soft mint: apart from CH1's blossom, CH2's periwinkle and the reference lilac (#184).
++    static constexpr uint32_t StockMath = 0x9fe3c2;
++    uint32_t math=StockMath,reference=0xc9b8f0,cursor=0xfbe9f4;
+     ElementStyle elements[InstrumentModeCount][ElementCount];
+     static Theme defaults(LayoutPreset layout = LayoutPreset::Cards);
+     static const Theme &builtin();
+diff --git a/src/settings/theme_defaults.cpp b/src/settings/theme_defaults.cpp
+--- a/src/settings/theme_defaults.cpp
++++ b/src/settings/theme_defaults.cpp
+@@ -42,9 +42,9 @@
+                 element(ElementId::Preview).visible = true;
+                 element(ElementId::Preview).y = 170;
+                 element(ElementId::Preview).height = 68;
+-                element(ElementId::Preview).color = 0xfb923c;
+-                element(ElementId::Unit).color = 0xfb923c;
+-                element(ElementId::Parameters).color = 0xfb923c;
++                element(ElementId::Preview).color = theme.generator;
++                element(ElementId::Unit).color = theme.generator;
++                element(ElementId::Parameters).color = theme.generator;
+             }
+             if (!mode && preset == LayoutPreset::Compact) {
+                 element(ElementId::Parameters).visible = false;
