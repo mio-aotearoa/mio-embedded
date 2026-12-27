@@ -5,11 +5,12 @@
 ```
 third_party/          upstream sources materialized from flake.lock inputs
                       (wadamesh-tak, zstd, photoframe, Drop, FoA, TactileBrowser,
-                      esp32-ai, arcade-3d, voxel-flight, …)
+                      esp32-ai, arcade-3d, voxel-flight, OpenOSC, …)
 components/           ESP-IDF bits for E1002 (esp32drop_compat, airdrop_bridge)
 patches/<project>/    quilt-style series; dirty tree = series applied
 firmware/tdeck-plus/  T-Deck apps + build.sh
 firmware/reterminal-e1002{,-open}/
+firmware/zt706s/      OpenOSC build wrapper (ZT706S)
 scripts/patches.sh
 ```
 
@@ -58,9 +59,18 @@ fits; tiles/spiffs kept.
 Bridge: `components/airdrop_bridge` → photoframe display. See
 [`firmware/reterminal-e1002/README.md`](../firmware/reterminal-e1002/README.md).
 
+## ZT706S
+
+Base firmware is upstream `bve/OpenOSC` (flake input `openosc`, synced to
+`third_party/OpenOSC`). Upstream supplies the `zt706s_recovery` and
+`zt706s_firmware` PlatformIO environments; `firmware/zt706s/build.sh` is the
+thin wrapper. Local changes, if any, go in `patches/OpenOSC/`.
+
 ## Build
 
 * `nix build` / `.#host-tests` — hermetic ZIM (and companion) host tests.
 * `nix run .#firmware` — sync `third_party/` from `flake.lock`, apply patches,
   `pio run` (needs network for PlatformIO cache in `.platformio/`).
 * E1002: IDF export + `firmware/reterminal-e1002/build.sh`.
+* ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
+  `.platformio/`).

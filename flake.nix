@@ -94,6 +94,10 @@
       url = "github:NellowTCS/lexbor";
       flake = false;
     };
+    openosc = {
+      url = "github:bve/OpenOSC";
+      flake = false;
+    };
   };
 
   outputs =
@@ -116,6 +120,7 @@
       elk,
       lvgl,
       lexbor,
+      openosc,
       ...
     }:
     let
@@ -169,6 +174,7 @@
               cp -r ${lvgl-pinyin-ime} $out/lvgl_pinyin_ime
               cp -r ${zstd} $out/zstd
               cp -r ${tactile-browser} $out/TactileBrowser
+              cp -r ${openosc} $out/OpenOSC
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \
@@ -181,7 +187,7 @@
             '';
             installPhase = "true";
             meta = with pkgs.lib; {
-              description = "Upstream T-Deck/E1002 sources pinned in flake.lock";
+              description = "Upstream T-Deck/E1002/ZT706S sources pinned in flake.lock";
               license = licenses.gpl3Plus;
               platforms = platforms.unix;
             };

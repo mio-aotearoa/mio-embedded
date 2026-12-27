@@ -51,7 +51,8 @@ When adding or changing firmware apps:
 | Download | `http_download` + `url_util`; IME asset presets → `/ime/` |
 | IME (JA/ZH) | `ime_engine` + libgooglepinyin + SKK SD dict + `cjk14.bin` font |
 | Elements | NeoCalculator `ChemDatabase.h` |
-| OutRun / Voxel | Submodule engines; `game_canvas` + `game_steer` |
+| OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
+| ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/` |
 
 ## Docs
 

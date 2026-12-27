@@ -1,8 +1,8 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index f2bcedf5..f67c0e07 100644
+index 96cfa2e..562692b 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -59901,7 +59901,11 @@ static void updateTrackball(unsigned long now) {
+@@ -61360,7 +61360,11 @@ static void updateTrackball(unsigned long now) {
  
    // ---- Snake game ----
    // While Snake is open the trackball steers it (no soft cursor on that page).
@@ -15,7 +15,7 @@ index f2bcedf5..f67c0e07 100644
      if (!lv_obj_has_flag(s_tb_cursor, LV_OBJ_FLAG_HIDDEN))
        lv_obj_add_flag(s_tb_cursor, LV_OBJ_FLAG_HIDDEN);
      // The centre button was simply dropped here, so a Lua app could be steered
-@@ -59919,8 +59923,22 @@ static void updateTrackball(unsigned long now) {
+@@ -61378,8 +61382,22 @@ static void updateTrackball(unsigned long now) {
        if (g_lv.task) g_lv.task->noteUserInput();
      }
      s_tb_click_prev_app = click_now;
@@ -38,13 +38,11 @@ index f2bcedf5..f67c0e07 100644
        else                SnakeGame::steer(dx, dy);
        if (g_lv.task) g_lv.task->noteUserInput();
      }
-diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
---- a/src/ui-touch/UITask.cpp
-+++ b/src/ui-touch/UITask.cpp
-@@ -65829,6 +65835,17 @@
+@@ -67330,6 +67348,17 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+ #if defined(HAS_TDECK_KEYBOARD) || defined(HAS_M9_KEYBOARD)
    // Any key other than the lock key (space) aborts a pending lock countdown.
    if (s_locking_deadline && key != ' ') cancelLockingCountdown();
- #endif
++#endif
 +#if WADAMESH_ARCADE3D
 +  // The fullscreen racer owns the physical keyboard while it is open: Enter
 +  // confirms/starts, Q or Backspace exits, and unrelated shortcuts cannot
@@ -55,7 +53,6 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
 +    if (g_lv.task) g_lv.task->noteUserInput();
 +    return;
 +  }
-+#endif
+ #endif
    // The on-screen keyboard is never shown on the T-Deck, but a textarea is still
    // bound to it on focus — that binding is our target.
-   lv_obj_t* ta_focused = lv_keyboard_get_textarea(g_lv.keyboard);

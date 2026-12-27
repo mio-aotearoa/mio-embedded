@@ -32,11 +32,11 @@
     "esp-wifi-hal": {
       "flake": false,
       "locked": {
-        "lastModified": 1794235651,
-        "narHash": "sha256-fyT528v1IrQ5UrlMmY4Z6+edPl7Sso0kLM/ReuiyyDU=",
+        "lastModified": 1798145082,
+        "narHash": "sha256-DQRIHKJOTwp/BDrI/eG5zwLkh1K6462LaIWASwvMCXo=",
         "owner": "esp32-open-mac",
         "repo": "esp-wifi-hal",
-        "rev": "7be959d12df3cac84120b2144cc4c558a9f2f4ff",
+        "rev": "70549c35d939b8cfa9be8a833848a52bf97bd05e",
         "type": "github"
       },
       "original": {
@@ -80,11 +80,11 @@
     "esp32-photoframe": {
       "flake": false,
       "locked": {
-        "lastModified": 1796388981,
-        "narHash": "sha256-WslzC7OkDmwZnNRt7HooDzWxeXl2HagU/iGScBWAsGk=",
+        "lastModified": 1798329466,
+        "narHash": "sha256-bBuSkuCwoDbjex9MC7y36pw0FqTV+W8GzZrEBH8d7yc=",
         "owner": "aitjcize",
         "repo": "esp32-photoframe",
-        "rev": "e521fccdf979684b5cc55085c10a967b8ed5c4ad",
+        "rev": "25d22e0e9791c30772f566d758437caaa628a567",
         "type": "github"
       },
       "original": {
@@ -112,11 +112,11 @@
     "foa": {
       "flake": false,
       "locked": {
-        "lastModified": 1786727471,
-        "narHash": "sha256-if5dBhC5h+Sqo+kLd13W4SIr3x8csHYypJxHM2g2D44=",
+        "lastModified": 1798034613,
+        "narHash": "sha256-9lm3LeuAfaFBuYR5LwnFMwE3u+tqFLejScQgQluaViY=",
         "owner": "esp32-open-mac",
         "repo": "FoA",
-        "rev": "2b7ec1346548a30fa1e57cb780f666cb47693a0c",
+        "rev": "40850eaa46151abdecb3446354603a45fc6d72b0",
         "type": "github"
       },
       "original": {
@@ -176,11 +176,11 @@
     "neocalculator": {
       "flake": false,
       "locked": {
-        "lastModified": 1795458453,
-        "narHash": "sha256-mLQdVqx9IV3ATASxO/cc/gHrTeU9WFj4ih+lkWkDm7w=",
+        "lastModified": 1798237852,
+        "narHash": "sha256-E1TljiyAdkcE0M5JMbK6K9nQOLkvJCTumLdqK6aOXqc=",
         "owner": "El-EnderJ",
         "repo": "NeoCalculator",
-        "rev": "36973b36860d2e3a580b735f1e4c053a19369a90",
+        "rev": "6848eb65c43d8e01a2e6dd738bd6eccfb21f1c3b",
         "type": "github"
       },
       "original": {
@@ -205,6 +205,22 @@
         "type": "github"
       }
     },
+    "openosc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798292032,
+        "narHash": "sha256-W2VwkX2BBo1Ikg9P0KDSU2KqQLTNq8lHYCELIgUuaeA=",
+        "owner": "bve",
+        "repo": "OpenOSC",
+        "rev": "3eac3c5617936fd26f39be992050d2c3da4250e4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bve",
+        "repo": "OpenOSC",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "duktape": "duktape",
@@ -220,6 +236,7 @@
         "lvgl-pinyin-ime": "lvgl-pinyin-ime",
         "neocalculator": "neocalculator",
         "nixpkgs": "nixpkgs",
+        "openosc": "openosc",
         "tactile-browser": "tactile-browser",
         "voxel-flight": "voxel-flight",
         "wadamesh": "wadamesh",
@@ -229,11 +246,11 @@
     "tactile-browser": {
       "flake": false,
       "locked": {
-        "lastModified": 1793981500,
-        "narHash": "sha256-nZZxVytlY0a59f/KtUmckoCtTrQJKHMji0P3C+7NCaw=",
+        "lastModified": 1797329357,
+        "narHash": "sha256-vx2bkFLNupTBIvS/6dqr/0i3GLXFq/CicxqHRe5dWZo=",
         "owner": "NellowTCS",
         "repo": "TactileBrowser",
-        "rev": "17fb8c4095765224669b52f8b8e604d0de2f88f0",
+        "rev": "099255e6ac79daa048fa386e0dbade514bde8ea2",
         "type": "github"
       },
       "original": {
@@ -249,7 +266,7 @@
         "narHash": "sha256-XA6y9zW+XbBnXIFbnVIwfhKWpBbbQxABt7PiMc12VhE=",
         "owner": "lewtheegg",
         "repo": "voxel-flight",
-        "rev": "e167d120f5dcf0049b72256e820b1bb058601313",
+        "rev": "203a7f2366bd90d6198158edcf483ebdd12a033c",
         "type": "github"
       },
       "original": {
@@ -261,11 +278,11 @@
     "wadamesh": {
       "flake": false,
       "locked": {
-        "lastModified": 1795999298,
-        "narHash": "sha256-0F+jyAkYHsqH16W//u87Xdl3A03hK5KXUqlx/oqBieI=",
+        "lastModified": 1798015488,
+        "narHash": "sha256-f7bvdU6zSjC9Su3o2Xp4xTpyEJU4+Z0sSUkUzWC15FA=",
         "owner": "jade-on-mesh",
         "repo": "wadamesh-tak",
-        "rev": "06a6e714ea8f5f521fd9dd2dd04a57535472cc48",
+        "rev": "e544ce6faa6f6892d0326c8bceab4fc8c4f4d38e",
         "type": "github"
       },
       "original": {
@@ -277,11 +294,11 @@
     "zstd": {
       "flake": false,
       "locked": {
-        "lastModified": 1795473652,
-        "narHash": "sha256-bzIcrgp7uYeJ+LEv6Nb9Nd41jGfJvUvDZ0nxQBu5Tvo=",
+        "lastModified": 1798053929,
+        "narHash": "sha256-KBD+cbx9Y8OwUw49E76yfa1/oU35Y6lcv5JuyEvrAaw=",
         "owner": "facebook",
         "repo": "zstd",
-        "rev": "916e8e70b33317d469a41ee837e47317807815c8",
+        "rev": "9943ea1f2693dc150750b9b90ab728544431091d",
         "type": "github"
       },
       "original": {

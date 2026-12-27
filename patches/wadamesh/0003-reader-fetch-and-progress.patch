@@ -1,7 +1,8 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
+index abdab36..2fe6b1d 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -36374,6 +36374,7 @@
+@@ -37303,6 +37303,7 @@ static const char    kReaderHomeUrl[] = "sd:/home.htm";
  static const char    kReaderChangelogUrl[] = "http://wadamesh.com/changelog.html";
  static lv_obj_t*     s_reader_root   = nullptr;
  static lv_obj_t*     s_reader_url_ta = nullptr;
@@ -9,7 +10,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
  static lv_obj_t*     s_reader_go     = nullptr;
  static lv_obj_t*     s_reader_editbtn= nullptr;    // floating "edit URL" button (shown while reading)
  static lv_obj_t*     s_reader_scroll = nullptr;    // flex-column body container (holds text + link labels)
-@@ -36392,7 +36393,7 @@
+@@ -37321,7 +37322,7 @@ static auto&         s_reader_pending_url = psramStatic<char[300]>();
  static char          s_reader_msg[110] = "";       // status text (worker writes, UI shows)
  static TaskHandle_t  s_reader_task    = nullptr;
  static bool          s_reader_pristine = false;    // URL field still holds the untouched default
@@ -18,7 +19,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
  static const size_t  kReaderTextCap =  60 * 1024;  // max extracted text we keep
  // Links found on the page: byte range in s_reader_text + resolved absolute href.
  using ReaderLink = ReaderContent::Link;
-@@ -36559,28 +36560,82 @@
+@@ -37488,28 +37489,82 @@ static void readerFetchBody() {
    if (!raw) { rawcap = 24 * 1024; raw = (uint8_t*)heap_caps_malloc(rawcap, MALLOC_CAP_SPIRAM); }
    int code = -1; size_t total = 0; bool source_ok = false;
    ReaderLocalResult local_result = ReaderLocalResult::NoStorage;
@@ -37,7 +38,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
 -      HTTPClient httpc;
 -      httpc.setReuse(false); httpc.setConnectTimeout(9000); httpc.setTimeout(15000);
 -      httpc.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS); httpc.setUserAgent("wadamesh-reader");
--      WiFiClientSecure scli; WiFiClient pcli; bool began;
+-      TlsClient scli; WiFiClient pcli; bool began;
 -      if (https) { scli.setInsecure(); began = httpc.begin(scli, url); }
 -      else       {                       began = httpc.begin(pcli, url); }
 -      if (began) { httpc.addHeader("Accept-Encoding", "identity"); code = httpc.GET(); }
@@ -62,14 +63,13 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
 +        code = fetch.httpCode();
 +        snprintf(result_msg, sizeof result_msg, "%s",
 +                 fetch_error[0] ? fetch_error : "Fetch failed");
-       }
--      httpc.end();
++      }
 +      fetch.close();
 +#else
 +      // Preserve the upstream reader path on boards that do not compile the
 +      // T-Deck shared HTTP helpers.
 +      HTTPClient httpc;
-+      WiFiClientSecure scli; WiFiClient pcli;
++      TlsClient scli; WiFiClient pcli;
 +      for (int hop = 0; hop <= 4; ++hop) {
 +        httpc.setReuse(false); httpc.setConnectTimeout(9000); httpc.setTimeout(15000);
 +        httpc.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
@@ -103,7 +103,8 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
 +        }
 +        httpc.end();
 +        break;
-+      }
+       }
+-      httpc.end();
 +#endif
      }
    }
@@ -111,7 +112,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
    if (!raw) snprintf(result_msg, sizeof result_msg, "Out of memory");
    else if (source_ok && total >= 2 && raw[0] == 0x1f && (uint8_t)raw[1] == 0x8b)
      snprintf(result_msg, sizeof result_msg, "Page is gzip-compressed \xe2\x80\x94 not supported yet");
-@@ -36639,9 +36694,9 @@
+@@ -37568,9 +37623,9 @@ static void readerFetchBody() {
      else if (local_result == ReaderLocalResult::ReadFailed) snprintf(result_msg, sizeof result_msg, "Couldn't read SD file");
      else snprintf(result_msg, sizeof result_msg, "SD file not found");
    }
@@ -124,7 +125,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
    if (raw) heap_caps_free(raw);
    if (generation == s_reader_generation) {
      s_reader_ok = result_ok;
-@@ -36777,7 +36832,26 @@
+@@ -37706,7 +37761,26 @@ static void readerShowMessage(const char* msg, uint32_t color) {
    lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN);
    lv_label_set_text(l, msg);
  }
@@ -152,7 +153,7 @@ diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
  // Rebuild the body: flowing text split into paragraph labels + tappable link labels.
  static void readerRenderBody() {
    if (!s_reader_scroll) return;
-@@ -80004,7 +80078,10 @@
+@@ -82142,7 +82216,10 @@ static void refreshStatusLabels() {
        readerStart(pending_url);
      } else {
        if (s_reader_status) lv_label_set_text(s_reader_status, s_reader_msg);

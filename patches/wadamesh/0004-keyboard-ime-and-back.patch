@@ -1,8 +1,8 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index d012c16b..32534e46 100644
+index 2fe6b1d..677f497 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -65533,6 +65533,41 @@ static unsigned long s_hw_last_space_ms = 0;
+@@ -67007,6 +67007,41 @@ static unsigned long s_hw_last_space_ms = 0;
  // Route a physical-keyboard character into the textarea currently being edited
  // — the on-screen keyboard's target, which is the chat composer directly or the
  // settings mirror textarea. No field open -> the key is ignored.
@@ -44,7 +44,7 @@ index d012c16b..32534e46 100644
  static void handleHwKey(int key) {
    if (key != ' ') s_hw_last_space_ms = 0;
    if (!g_lv.keyboard) return;
-@@ -65727,6 +65762,32 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+@@ -67211,6 +67246,32 @@ if (g_lv.task && g_lv.task->isManualLock()) {
      if (g_lv.keyboard) lv_keyboard_set_textarea(g_lv.keyboard, nullptr);
      ta_focused = nullptr;
    }
@@ -77,7 +77,7 @@ index d012c16b..32534e46 100644
  #if CAP_KEYPAD_NAV && !defined(TLORA_PAGER)
    // Edit mode (keyboard-nav ON only): a focused field becomes the typing target after
    // select/Enter (below) — until then `ta` is null so the nav keys navigate. With
-@@ -66081,6 +66142,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+@@ -67574,6 +67635,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
      }
      accentBoxHide();
    } else if (key == ' ') {
@@ -89,7 +89,7 @@ index d012c16b..32534e46 100644
      // Double-tap SPACE within kDoubleSpaceMs toggles between English and
      // the configured secondary keyboard. If no secondary is set, it behaves
      // as a normal space. The limit is 250 ms, except on the M9: its same-key
-@@ -66109,6 +66175,10 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+@@ -67602,6 +67668,10 @@ if (g_lv.task && g_lv.task->isManualLock()) {
        lv_textarea_add_char(ta, ' ');
      }
    } else if (key == 0x0D) {                   // regular ENTER (CR)
@@ -100,7 +100,7 @@ index d012c16b..32534e46 100644
      // Enter is a non-typing action (send / newline / submit) — always tear down the
      // accent + @-mention popups. The Enter-to-send path keeps the keyboard up "for the
      // next message", so without this the accent box for the last letter lingers over
-@@ -66193,6 +66263,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+@@ -67686,6 +67756,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
      composerMentionRefresh(ta);
  #endif
    } else if (key >= 0x20 && key < 0x7F) {      // printable ASCII
@@ -112,7 +112,7 @@ index d012c16b..32534e46 100644
      bool shifted = (key >= 'A' && key <= 'Z');
      const char* mapped = keyboardLayoutMapHwKey(keyboardLayoutsGetCurrent(), key, shifted);
      if (mapped) {
-@@ -72430,35 +72505,57 @@ static void statusBarTapCb(lv_event_t* e) {
+@@ -74573,35 +74648,57 @@ static void statusBarTapCb(lv_event_t* e) {
    if (s_cc_root) closeControlCenter(); else openControlCenter();
  }
  
@@ -194,7 +194,7 @@ index d012c16b..32534e46 100644
      settingsStatusBack();
      s_sb_back_ms = millis() | 1u;
    }
-@@ -72823,7 +72920,12 @@ static void buildGlobalStatusBar() {
+@@ -74966,7 +75063,12 @@ static void buildGlobalStatusBar() {
    // keypad users open the control center via the dedicated key.)
    lv_obj_add_flag(g_statusbar.root, NAV_SKIP_FLAG);
    lv_obj_add_event_cb(g_statusbar.root, statusBarTapCb, LV_EVENT_CLICKED, nullptr);

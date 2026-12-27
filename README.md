@@ -1,13 +1,14 @@
 # meshcore-tdeck-and-photoframe
 
-Two ESP32-S3 firmwares built from upstream sources pinned in `flake.lock` plus
-local patch series (`patches/`, `scripts/patches.sh`). Nothing upstream is copied
+Three firmwares built from upstream sources pinned in `flake.lock` plus local
+patch series (`patches/`, `scripts/patches.sh`). Nothing upstream is copied
 into the tree.
 
 | Firmware | Hardware | What runs |
 |---|---|---|
 | [`firmware/tdeck-plus`](firmware/tdeck-plus) | LilyGO T-Deck Plus | wadamesh-tak + drawer apps (Kiwix, ESP-AI, Browser, LocalSend, Download, Elements, OutRun, Voxel Flight) |
 | [`firmware/reterminal-e1002`](firmware/reterminal-e1002) | Seeed reTerminal E1002 | photoframe + AirDrop (`switch` / `coex`) and FoA open concurrent radio |
+| [`firmware/zt706s`](firmware/zt706s) | ZT706S scopemeter (STM32H7B0) | OpenOSC oscilloscope, multimeter and signal generator |
 
 ```bash
 git clone <this-repo> && cd <this-repo>
@@ -57,6 +58,20 @@ nix shell nixpkgs#cmake nixpkgs#ninja -c \
 
 See [`firmware/reterminal-e1002/README.md`](firmware/reterminal-e1002/README.md).
 
+## ZT706S
+
+Upstream: [`bve/OpenOSC`](https://github.com/bve/OpenOSC) (flake input `openosc`,
+synced to `third_party/OpenOSC`). The wrapper builds OpenOSC's ZT706S recovery
+(ZTK) and application (OSC) images; upstream vendors its own libraries.
+
+```bash
+./scripts/patches.sh sync
+nix develop -c firmware/zt706s/build.sh
+```
+
+See [`firmware/zt706s/README.md`](firmware/zt706s/README.md) for outputs and
+install notes.
+
 ```bash
 nix build .#host-tests \
   && ./result/bin/test_zim_archive \
@@ -65,6 +80,6 @@ nix build .#host-tests \
 
 ## Licensing
 
-wadamesh / MeshCore fork / esp32-photoframe / this repo’s own code — GPL-3.0.
+wadamesh / MeshCore fork / esp32-photoframe / OpenOSC / this repo’s own code — GPL-3.0.
 ESP32Drop — 0BSD. FoA — MIT OR Apache-2.0. zstd — BSD-3 / GPL-2. See each
 synced `third_party/*/LICENSE`.

@@ -1,29 +1,28 @@
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
-index f0007ad..ff046ae 100644
+index 69e416f..0664f53 100644
 --- a/main/CMakeLists.txt
 +++ b/main/CMakeLists.txt
-@@ -34,6 +34,7 @@ set(SOURCES
+@@ -79,6 +79,7 @@ set(SOURCES
  set(INCLUDE_DIRS ".")
  
  set(PRIV_REQUIRES
 +    airdrop_bridge
+     bt
      app_update
      board_hal
-     espressif__qrcode
 diff --git a/main/main.c b/main/main.c
-index de79471..725669a 100644
+index cfae413..4c91f63 100644
 --- a/main/main.c
 +++ b/main/main.c
-@@ -5,6 +5,8 @@
+@@ -5,6 +5,7 @@
  #include <time.h>
  #include <unistd.h>
  
 +#include "airdrop_bridge.h"
-+#include "display_flow.h"
  #include "album_manager.h"
  #include "board_hal.h"
- #include "color_palette.h"
-@@ -677,6 +685,30 @@ void app_main(void)
+ #include "cJSON.h"
+@@ -883,6 +884,30 @@ void app_main(void)
          break;
      }
  

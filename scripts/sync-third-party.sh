@@ -47,6 +47,7 @@ EXPECTED=(
     lvgl_pinyin_ime
     zstd
     TactileBrowser
+    OpenOSC
 )
 
 stamp="$(python3 - "$ROOT/flake.lock" <<'PY'
