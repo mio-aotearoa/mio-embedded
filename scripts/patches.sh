@@ -54,6 +54,7 @@ project_input() {
         TactileBrowser | TactileBrowserCore) echo "tactile-browser" ;;
         lvgl_pinyin_ime) echo "lvgl-pinyin-ime" ;;
         neocalculator) echo "neocalculator" ;;
+        RuView) echo "ruview" ;;
         *) echo "$1" ;;
     esac
 }

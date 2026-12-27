@@ -1,0 +1,129 @@
+diff --git a/firmware/esp32-csi-node/main/csi_collector.c b/firmware/esp32-csi-node/main/csi_collector.c
+index 6232ac3..31fa7dc 100644
+--- a/firmware/esp32-csi-node/main/csi_collector.c
++++ b/firmware/esp32-csi-node/main/csi_collector.c
+@@ -760,6 +760,21 @@ void csi_collector_init(void)
+     csi_start_self_ping();
+ }
+ 
++void csi_collector_stop(void)
++{
++    if (s_self_ping != NULL) {
++        esp_ping_stop(s_self_ping);
++        esp_ping_delete_session(s_self_ping);
++        s_self_ping = NULL;
++    }
++    esp_wifi_set_csi(false);
++    esp_wifi_set_csi_rx_cb(NULL, NULL);
++    esp_wifi_set_promiscuous(false);
++    s_next_edge_enqueue_us = 0;
++    s_last_process_us = 0;
++    s_last_gate_bucket = UINT64_MAX;
++}
++
+ /* Accessor for other modules that need the authoritative runtime node_id. */
+ uint8_t csi_collector_get_node_id(void)
+ {
+diff --git a/firmware/esp32-csi-node/main/csi_collector.h b/firmware/esp32-csi-node/main/csi_collector.h
+index 42a6987..8dcf2bc 100644
+--- a/firmware/esp32-csi-node/main/csi_collector.h
++++ b/firmware/esp32-csi-node/main/csi_collector.h
+@@ -32,6 +32,13 @@
+  */
+ void csi_collector_init(void);
+ 
++/**
++ * Stop CSI collection and unregister the CSI callback.
++ * Disables promiscuous mode and stops the gateway self-ping task.
++ * Safe to call when collection is not running.
++ */
++void csi_collector_stop(void);
++
+ /**
+  * Capture node_id BEFORE wifi_init_sta() or any other heavy init.
+  *
+diff --git a/firmware/esp32-csi-node/main/edge_processing.c b/firmware/esp32-csi-node/main/edge_processing.c
+index 23620f0..fcb5eb4 100644
+--- a/firmware/esp32-csi-node/main/edge_processing.c
++++ b/firmware/esp32-csi-node/main/edge_processing.c
+@@ -438,6 +438,8 @@ static void reset_person_count_state(void)
+ /** Latest vitals packet (thread-safe via volatile copy). */
+ static volatile edge_vitals_pkt_t s_latest_pkt;
+ static volatile bool s_pkt_valid;
++static TaskHandle_t s_task = NULL;
++static volatile bool s_stop_requested = false;
+ 
+ /* ======================================================================
+  * Top-K Subcarrier Selection
+@@ -1333,7 +1335,7 @@ static void edge_task(void *arg)
+      * only 1-tick yields, which on high frame rates can still starve
+      * IDLE1 enough to trip the 5-second task watchdog.  See #266, #321. */
+ 
+-    while (1) {
++    while (!s_stop_requested) {
+         uint8_t processed = 0;
+ 
+         while (processed < EDGE_BATCH_LIMIT && ring_pop(&slot)) {
+@@ -1354,6 +1356,8 @@ static void edge_task(void *arg)
+             vTaskDelay(1);
+         }
+     }
++    s_task = NULL;
++    vTaskDelete(NULL);
+ }
+ 
+ /* ======================================================================
+@@ -1412,6 +1416,11 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+         return ESP_ERR_INVALID_ARG;
+     }
+ 
++    if (s_task != NULL) {
++        return ESP_OK;
++    }
++    s_stop_requested = false;
++
+     /* Store config. */
+     s_cfg = *cfg;
+ 
+@@ -1491,7 +1500,7 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+         8192,       /* 8 KB stack — sufficient for DSP pipeline. */
+         NULL,
+         5,          /* Priority 5 — above idle, below WiFi. */
+-        NULL,
++        &s_task,
+         dsp_core);
+ 
+     if (ret != pdPASS) {
+@@ -1503,3 +1512,15 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+              (int)dsp_core);
+     return ESP_OK;
+ }
++
++void edge_processing_stop(void)
++{
++    s_pkt_valid = false;
++    if (s_task == NULL) {
++        return;
++    }
++    s_stop_requested = true;
++    for (int i = 0; i < 100 && s_task != NULL; i++) {
++        vTaskDelay(pdMS_TO_TICKS(2));
++    }
++}
+diff --git a/firmware/esp32-csi-node/main/edge_processing.h b/firmware/esp32-csi-node/main/edge_processing.h
+index fcd32b4..1080e78 100644
+--- a/firmware/esp32-csi-node/main/edge_processing.h
++++ b/firmware/esp32-csi-node/main/edge_processing.h
+@@ -289,6 +289,12 @@ typedef struct {
+  */
+ esp_err_t edge_processing_init(const edge_config_t *cfg);
+ 
++/**
++ * Stop the DSP task and clear the latest vitals packet.
++ * Safe to call when the pipeline is not running.
++ */
++void edge_processing_stop(void);
++
+ /**
+  * Enqueue a CSI frame from the WiFi callback (Core 0).
+  * Lock-free SPSC push — safe to call from ISR context.

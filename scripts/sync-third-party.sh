@@ -48,6 +48,7 @@ EXPECTED=(
     zstd
     TactileBrowser
     OpenOSC
+    RuView
 )
 
 stamp="$(python3 - "$ROOT/flake.lock" <<'PY'

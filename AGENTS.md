@@ -51,6 +51,7 @@ When adding or changing firmware apps:
 | Download | `http_download` + `url_util`; IME asset presets → `/ime/` |
 | IME (JA/ZH) | `ime_engine` + libgooglepinyin + SKK SD dict + `cjk14.bin` font |
 | Elements | NeoCalculator `ChemDatabase.h` |
+| RuView | ESP32-S3 CSI edge sensing (`components/ruview_sense`, RuView flake input); T-Deck drawer app + E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
 | ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/` |
 

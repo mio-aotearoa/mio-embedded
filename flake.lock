@@ -237,10 +237,27 @@
         "neocalculator": "neocalculator",
         "nixpkgs": "nixpkgs",
         "openosc": "openosc",
+        "ruview": "ruview",
         "tactile-browser": "tactile-browser",
         "voxel-flight": "voxel-flight",
         "wadamesh": "wadamesh",
         "zstd": "zstd"
+      }
+    },
+    "ruview": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798111484,
+        "narHash": "sha256-xIjCwFE0et/K9FoRn2Vs2AO+fiVNgjtzzq+O8hoDWkQ=",
+        "owner": "ruvnet",
+        "repo": "RuView",
+        "rev": "b7742c9e9a97eb34e34b38d21d6080c76a996e49",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ruvnet",
+        "repo": "RuView",
+        "type": "github"
       }
     },
     "tactile-browser": {

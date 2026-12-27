@@ -14,6 +14,7 @@ PlatformIO env by `patches/wadamesh/`.
 | LocalSend | `localsend/` | protocol v2 send + receive; ArduinoJson + HTTP |
 | Download | `downloader/` | any HTTP(S) URL → SD |
 | Elements | `periodic/` | NeoCalculator `ChemDatabase.h` |
+| RuView | `ruview/` | on-device CSI sensing (presence, breathing, heart rate, fall) via `components/ruview_sense` |
 | OutRun | `arcade3d/` | fullscreen host + TFT shim; Enter selects, Q exits; engine from flake.lock |
 | Voxel Flight | `voxel_flight/` | host; engine from flake.lock |
 

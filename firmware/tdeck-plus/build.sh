@@ -33,7 +33,7 @@ echo "==> step: apply the app series"
 # tables const so the browser's HTML/CSS engine fits in flash, not DRAM;
 # esp32-ai adds the LLM_DEQ_ROW hook the ESP-AI app's SD-backed weights need.
 ./scripts/patches.sh apply wadamesh TactileBrowser TactileBrowserCore \
-  esp32-ai esp32s3-arcade-3d voxel-flight
+  esp32-ai esp32s3-arcade-3d voxel-flight RuView
 
 # Duktape ships raw sources only: build its amalgamation (build/duktape/).
 echo "==> step: duktape amalgamation"

@@ -175,7 +175,7 @@ def prepare_idf(skip_assets):
         sys.exit("third_party/esp32-photoframe is missing; run ./scripts/patches.sh sync")
     if not (ROOT / "third_party/ESP32Drop/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp").is_file():
         sys.exit("third_party/ESP32Drop is missing; run ./scripts/patches.sh sync")
-    run([ROOT / "scripts" / "patches.sh", "apply", "esp32-photoframe", "ESP32Drop"])
+    run([ROOT / "scripts" / "patches.sh", "apply", "esp32-photoframe", "ESP32Drop", "RuView"])
     if not skip_assets:
         run([sys.executable, "build.py", "--board", BOARD,
              "--step", "webapp", "--step", "splash"], cwd=PHOTOFRAME)

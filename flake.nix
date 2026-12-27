@@ -98,6 +98,10 @@
       url = "github:bve/OpenOSC";
       flake = false;
     };
+    ruview = {
+      url = "github:ruvnet/RuView";
+      flake = false;
+    };
   };
 
   outputs =
@@ -121,6 +125,7 @@
       lvgl,
       lexbor,
       openosc,
+      ruview,
       ...
     }:
     let
@@ -175,6 +180,7 @@
               cp -r ${zstd} $out/zstd
               cp -r ${tactile-browser} $out/TactileBrowser
               cp -r ${openosc} $out/OpenOSC
+              cp -r ${ruview} $out/RuView
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \

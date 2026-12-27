@@ -28,6 +28,7 @@ integration is `patches/wadamesh/` only (no fork of UI/radio logic).
 | LocalSend | Protocol v2 on `:53317`; ArduinoJson + WiFi/HTTPClient (no ESP32 LS lib) |
 | Download | Same downloader worker, arbitrary URL |
 | Elements | NeoCalculator `ChemDatabase.h` grid |
+| RuView | ESP32-S3 CSI edge sensing via `components/ruview_sense` + RuView flake input; T-Deck app and E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engines (flake.lock) + AppPage hosts; 1:1 RGB565, no stretch |
 
 Shared under `firmware/tdeck-plus/common/`: `http_fetch` (HTTPS+redirects),

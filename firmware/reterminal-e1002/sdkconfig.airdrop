@@ -15,3 +15,6 @@ CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=y
 # The bridge runs from app_main; ESP32Drop's own listener task is created by
 # ad_begin(), so the main task only needs room for the poll loop.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# RuView on-device CSI sensing (requires WiFi station mode).
+CONFIG_ESP_WIFI_CSI_ENABLED=y

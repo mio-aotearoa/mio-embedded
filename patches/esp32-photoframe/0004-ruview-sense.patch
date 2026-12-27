@@ -1,0 +1,94 @@
+diff --git a/main/http_server.c b/main/http_server.c
+index b102de7..a9883cb 100644
+--- a/main/http_server.c
++++ b/main/http_server.c
+@@ -17,6 +17,7 @@
+ #include "board_hal.h"
+ #include "bt_wake_info.h"
+ #include "cJSON.h"
++#include "ruview_sense.h"
+ #include "cert_pin.h"
+ #include "color_palette.h"
+ #include "config.h"
+@@ -1041,6 +1042,52 @@ static esp_err_t sensor_handler(httpd_req_t *req)
+     return ESP_OK;
+ }
+ 
++static esp_err_t ruview_handler(httpd_req_t *req)
++{
++    if (!system_ready) {
++        httpd_resp_set_status(req, HTTPD_503);
++        httpd_resp_sendstr(req, "System is still initializing");
++        return ESP_FAIL;
++    }
++
++    if (!ruview_sense_is_running()) {
++        (void)ruview_sense_start(1);
++    }
++
++    ruview_sense_status_t st;
++    ruview_sense_get_status(&st);
++
++    cJSON *response = cJSON_CreateObject();
++    if (response == NULL) {
++        httpd_resp_set_status(req, HTTPD_500);
++        httpd_resp_sendstr(req, "Failed to create JSON response");
++        return ESP_FAIL;
++    }
++
++    cJSON_AddBoolToObject(response, "running", st.running);
++    cJSON_AddBoolToObject(response, "has_data", st.has_data);
++    cJSON_AddBoolToObject(response, "presence", st.presence);
++    cJSON_AddBoolToObject(response, "fall", st.fall);
++    cJSON_AddBoolToObject(response, "motion", st.motion);
++    cJSON_AddNumberToObject(response, "persons", st.persons);
++    cJSON_AddNumberToObject(response, "breathing_bpm", st.breathing_bpm);
++    cJSON_AddNumberToObject(response, "heart_rate_bpm", st.heart_rate_bpm);
++    cJSON_AddNumberToObject(response, "motion_energy", st.motion_energy);
++    cJSON_AddNumberToObject(response, "presence_score", st.presence_score);
++    cJSON_AddNumberToObject(response, "sample_rate_hz", st.sample_rate_hz);
++    cJSON_AddNumberToObject(response, "rssi", st.rssi);
++    cJSON_AddNumberToObject(response, "node_id", st.node_id);
++    cJSON_AddNumberToObject(response, "timestamp_ms", st.timestamp_ms);
++
++    char *json_str = cJSON_Print(response);
++    httpd_resp_set_type(req, "application/json");
++    httpd_resp_sendstr(req, json_str);
++
++    free(json_str);
++    cJSON_Delete(response);
++    return ESP_OK;
++}
++
+ static void delayed_sleep_task(void *arg)
+ {
+     vTaskDelay(pdMS_TO_TICKS(1000));
+@@ -2832,6 +2879,7 @@ esp_err_t http_server_init(void)
+         register_uri("/api/battery", HTTP_GET, battery_handler);
+ 
+         register_uri("/api/sensor", HTTP_GET, sensor_handler);
++    register_uri("/api/ruview", HTTP_GET, ruview_handler);
+ 
+         register_uri("/api/sleep", HTTP_POST, sleep_handler);
+ 
+diff --git a/main/main.c b/main/main.c
+index 1131813..b286125 100644
+--- a/main/main.c
++++ b/main/main.c
+@@ -39,6 +39,7 @@
+ #include "ha_integration.h"
+ #include "heap_watch.h"
+ #include "http_server.h"
++#include "ruview_sense.h"
+ #include "image_processor.h"
+ #include "mdns_service.h"
+ #include "memfs.h"
+@@ -440,6 +441,8 @@ static void ensure_http_server_running(void)
+     ESP_ERROR_CHECK(mdns_service_init());
+     ESP_ERROR_CHECK(http_server_init());
+     http_server_set_ready();
++    // Best-effort on-device RuView CSI sensing; requires WiFi station mode.
++    (void)ruview_sense_start(1);
+     started = true;
+     ESP_LOGI(TAG, "HTTP server started");
+ }
