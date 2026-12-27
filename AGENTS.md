@@ -1,5 +1,7 @@
 # Agent notes
 
+README.md can only be touched by human
+
 ## Prefer existing / public code over homemade
 
 When adding or changing firmware apps:
