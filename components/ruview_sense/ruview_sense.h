@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -38,3 +42,7 @@ bool ruview_sense_is_running(void);
 
 // Read the latest RuView vitals snapshot. Always fills `out`.
 void ruview_sense_get_status(ruview_sense_status_t *out);
+
+#ifdef __cplusplus
+}
+#endif

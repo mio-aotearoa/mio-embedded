@@ -1,0 +1,150 @@
+diff --git a/firmware/esp32-csi-node/main/edge_processing.c b/firmware/esp32-csi-node/main/edge_processing.c
+index fcb5eb4..a2485d4 100644
+--- a/firmware/esp32-csi-node/main/edge_processing.c
++++ b/firmware/esp32-csi-node/main/edge_processing.c
+@@ -34,6 +34,7 @@ extern nvs_config_t g_nvs_config;
+ #include "freertos/task.h"
+ #include "esp_log.h"
+ #include "esp_timer.h"
++#include "esp_heap_caps.h"
+ #include "sdkconfig.h"
+ 
+ static const char *TAG = "edge_proc";
+@@ -58,8 +59,8 @@ static uint32_t s_ring_drops;  /* Frames dropped due to full ring buffer. */
+ /* Scratch buffers for BPM estimation — moved from stack to static to avoid
+  * stack overflow.  process_frame + update_multi_person_vitals combined used
+  * ~6.5-7.5 KB of the 8 KB task stack.  These save ~4 KB of stack. */
+-static float s_scratch_br[EDGE_PHASE_HISTORY_LEN];
+-static float s_scratch_hr[EDGE_PHASE_HISTORY_LEN];
++static float *s_scratch_br = NULL;
++static float *s_scratch_hr = NULL;
+ 
+ static inline bool ring_push(const uint8_t *iq, uint16_t len,
+                              int8_t rssi, uint8_t channel)
+@@ -311,7 +312,7 @@ static float estimate_periodicity_autocorr(const float *sig, uint16_t len, float
+  * without lagging real changes much. Only valid (in-range) estimates are
+  * pushed, so out-of-range/zero results never pollute the window. */
+ #define HR_SMOOTH_N 13
+-static float   s_hr_ring[HR_SMOOTH_N];
++static float   *s_hr_ring = NULL;
+ static uint8_t s_hr_ring_n;
+ static uint8_t s_hr_ring_idx;
+ 
+@@ -340,18 +341,18 @@ static float hr_smooth_push(float hr)
+ static edge_config_t s_cfg;
+ 
+ /** Per-subcarrier running variance (for top-K selection). */
+-static edge_welford_t s_subcarrier_var[EDGE_MAX_SUBCARRIERS];
++static edge_welford_t *s_subcarrier_var = NULL;
+ 
+ /** Previous phase per subcarrier (for unwrapping). */
+-static float s_prev_phase[EDGE_MAX_SUBCARRIERS];
++static float *s_prev_phase = NULL;
+ static bool  s_phase_initialized;
+ 
+ /** Top-K subcarrier indices (sorted by variance, descending). */
+-static uint8_t s_top_k[EDGE_TOP_K];
++static uint8_t *s_top_k = NULL;
+ static uint8_t s_top_k_count;
+ 
+ /** Phase history for the primary (highest-variance) subcarrier. */
+-static float s_phase_history[EDGE_PHASE_HISTORY_LEN];
++static float *s_phase_history = NULL;
+ static uint16_t s_history_len;
+ static uint16_t s_history_idx;
+ 
+@@ -360,8 +361,8 @@ static edge_biquad_t s_bq_breathing;
+ static edge_biquad_t s_bq_heartrate;
+ 
+ /** Filtered signal histories for BPM estimation. */
+-static float s_breathing_filtered[EDGE_PHASE_HISTORY_LEN];
+-static float s_heartrate_filtered[EDGE_PHASE_HISTORY_LEN];
++static float *s_breathing_filtered = NULL;
++static float *s_heartrate_filtered = NULL;
+ 
+ /** Measured CSI sample rate (Hz), smoothed from frame timestamps.
+  * #985's self-ping raised the callback rate above the old ~10 Hz beacon
+@@ -401,7 +402,7 @@ static float    s_adaptive_threshold;
+ static int64_t s_last_vitals_send_us;
+ 
+ /** Delta compression state. */
+-static uint8_t s_prev_iq[EDGE_MAX_IQ_BYTES];
++static uint8_t *s_prev_iq = NULL;
+ static uint16_t s_prev_iq_len;
+ static bool s_has_prev_iq;
+ 
+@@ -409,16 +410,16 @@ static bool s_has_prev_iq;
+ static uint16_t s_feature_seq;
+ 
+ /** Multi-person vitals state. */
+-static edge_person_vitals_t s_persons[EDGE_MAX_PERSONS];
++static edge_person_vitals_t *s_persons = NULL;
+ 
+ /** Person-count persistence debounce (issue #998). */
+ static uint8_t s_person_count_candidate;  /**< Last raw (gated) candidate count. */
+ static uint8_t s_person_count_streak;     /**< Consecutive frames at the candidate. */
+ static uint8_t s_person_count_stable;     /**< Emitted (debounced) count. */
+-static edge_biquad_t s_person_bq_br[EDGE_MAX_PERSONS];
+-static edge_biquad_t s_person_bq_hr[EDGE_MAX_PERSONS];
+-static float s_person_br_filt[EDGE_MAX_PERSONS][EDGE_PHASE_HISTORY_LEN];
+-static float s_person_hr_filt[EDGE_MAX_PERSONS][EDGE_PHASE_HISTORY_LEN];
++static edge_biquad_t *s_person_bq_br = NULL;
++static edge_biquad_t *s_person_bq_hr = NULL;
++static float (*s_person_br_filt)[EDGE_PHASE_HISTORY_LEN] = NULL;
++static float (*s_person_hr_filt)[EDGE_PHASE_HISTORY_LEN] = NULL;
+ 
+ /** Clear person slots whenever the room-level presence gate is closed. */
+ static void reset_person_count_state(void)
+@@ -1421,6 +1422,32 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+     }
+     s_stop_requested = false;
+ 
++    /* Allocate large working arrays in PSRAM (internal DRAM is scarce on T-Deck). */
++    if (s_scratch_br == NULL) {
++        s_scratch_br = heap_caps_calloc(EDGE_PHASE_HISTORY_LEN, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_scratch_hr = heap_caps_calloc(EDGE_PHASE_HISTORY_LEN, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_hr_ring = heap_caps_calloc(HR_SMOOTH_N, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_subcarrier_var = heap_caps_calloc(EDGE_MAX_SUBCARRIERS, sizeof(edge_welford_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_prev_phase = heap_caps_calloc(EDGE_MAX_SUBCARRIERS, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_top_k = heap_caps_calloc(EDGE_TOP_K, sizeof(uint8_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_phase_history = heap_caps_calloc(EDGE_PHASE_HISTORY_LEN, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_breathing_filtered = heap_caps_calloc(EDGE_PHASE_HISTORY_LEN, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_heartrate_filtered = heap_caps_calloc(EDGE_PHASE_HISTORY_LEN, sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_prev_iq = heap_caps_calloc(EDGE_MAX_IQ_BYTES, sizeof(uint8_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_persons = heap_caps_calloc(EDGE_MAX_PERSONS, sizeof(edge_person_vitals_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_person_bq_br = heap_caps_calloc(EDGE_MAX_PERSONS, sizeof(edge_biquad_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_person_bq_hr = heap_caps_calloc(EDGE_MAX_PERSONS, sizeof(edge_biquad_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_person_br_filt = heap_caps_calloc(EDGE_MAX_PERSONS, sizeof(float[EDGE_PHASE_HISTORY_LEN]), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        s_person_hr_filt = heap_caps_calloc(EDGE_MAX_PERSONS, sizeof(float[EDGE_PHASE_HISTORY_LEN]), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++        if (!s_scratch_br || !s_scratch_hr || !s_hr_ring || !s_subcarrier_var ||
++            !s_prev_phase || !s_top_k || !s_phase_history || !s_breathing_filtered ||
++            !s_heartrate_filtered || !s_prev_iq || !s_persons || !s_person_bq_br ||
++            !s_person_bq_hr || !s_person_br_filt || !s_person_hr_filt) {
++            ESP_LOGE(TAG, "Failed to allocate edge processing buffers in PSRAM");
++            return ESP_ERR_NO_MEM;
++        }
++    }
++
+     /* Store config. */
+     s_cfg = *cfg;
+ 
+@@ -1431,8 +1458,8 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+ 
+     /* Reset all state. */
+     memset(&s_ring, 0, sizeof(s_ring));
+-    memset(s_subcarrier_var, 0, sizeof(s_subcarrier_var));
+-    memset(s_prev_phase, 0, sizeof(s_prev_phase));
++    memset(s_subcarrier_var, 0, EDGE_MAX_SUBCARRIERS * sizeof(edge_welford_t));
++    memset(s_prev_phase, 0, EDGE_MAX_SUBCARRIERS * sizeof(float));
+     s_phase_initialized = false;
+     s_top_k_count = 0;
+     s_history_len = 0;
+@@ -1466,7 +1493,7 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+     s_adaptive_threshold = 0.05f;
+ 
+     /* Reset multi-person state. */
+-    memset(s_persons, 0, sizeof(s_persons));
++    memset(s_persons, 0, EDGE_MAX_PERSONS * sizeof(edge_person_vitals_t));
+     for (uint8_t p = 0; p < EDGE_MAX_PERSONS; p++) {
+         s_persons[p].active = false;
+     }
