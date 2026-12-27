@@ -1,42 +1,65 @@
 diff --git a/voxel_flight_game.cpp b/voxel_flight_game.cpp
-index 8891d25..35348f6 100644
 --- a/voxel_flight_game.cpp
 +++ b/voxel_flight_game.cpp
-@@ -257,7 +257,7 @@ const bool MAT_WATER[NUM_MATERIALS] = { 1, 1 };
+@@ -257,7 +257,7 @@
  static inline bool isTower(int m) { return m >= M_CONCRETE && m <= M_BRICK_LIT; }   // floors / windows
  
  uint8_t matLit[256][3];    // material colour x slope light, for every colour index
 -uint16_t fogPal[16][256];  // [fog level 15 = near][material << 3 | light], rebuilt as the day turns
-+static uint16_t (*fogPal)[256] = (uint16_t (*)[256])heap_caps_calloc(16*256, sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);  // [fog level 15 = near][material << 3 | light], rebuilt as the day turns
++static uint16_t (*fogPal)[256] = nullptr;  // [fog level 15 = near][material << 3 | light], rebuilt as the day turns
  
  void buildMatLit() {
    for (int i = 0; i < 256; i++) {
-@@ -1501,7 +1501,7 @@ const int NUM_STARS = 90;
+@@ -1501,7 +1501,7 @@
  float starAz[NUM_STARS];
  uint8_t starEl[NUM_STARS], starTw[NUM_STARS], starHue[NUM_STARS];
  int16_t ybuf[FB_MAX_W];          // top of the terrain per column (filled by renderTerrain)
 -int32_t hz[FB_MAX_W];            // horizon row per column, 1/256 px
-+static int32_t* hz = (int32_t*)heap_caps_calloc(FB_MAX_W, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);            // horizon row per column, 1/256 px
++static int32_t* hz = nullptr;            // horizon row per column, 1/256 px
  
  static inline void skyPx(int x, int y, uint16_t c) {
    if ((unsigned)x < W && y >= 0 && y < ybuf[x]) fb[y * W + x] = c;
-@@ -1632,7 +1632,7 @@ const int CLOUD_BOT = 292, CLOUD_TOP = 300;            // height units (above an
+@@ -1632,7 +1632,7 @@
  const float CLOUD_NEAR = 200, CLOUD_FAR = 640;         // crisp blocks out to here; layer fades out by here
  const int CLOUD_MAX_STEPS = 120;
  uint64_t cloudBits[CLOUD_N];
 -uint8_t cloudSoft[CLOUD_N * CLOUD_N];
-+static uint8_t* cloudSoft = (uint8_t*)heap_caps_calloc(CLOUD_N * CLOUD_N, sizeof(uint8_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++static uint8_t* cloudSoft = nullptr;
  float cloudZ[CLOUD_MAX_STEPS];
  int32_t cloudInv[CLOUD_MAX_STEPS];
  int cloudSteps = 0;
-@@ -1750,8 +1750,8 @@ void drawCloudLayer() {
+@@ -1750,8 +1750,20 @@
  // windows at night. The plane's shadow is drawn here, on the exact ground surface.
  const int MAX_STEPS = 200;
  int numSteps = 0;
 -int32_t zTab[MAX_STEPS];      // distance, 8.8 cells
 -int32_t invTab[MAX_STEPS];    // KY * 256 / z
-+static int32_t* zTab = (int32_t*)heap_caps_calloc(MAX_STEPS, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);      // distance, 8.8 cells
-+static int32_t* invTab = (int32_t*)heap_caps_calloc(MAX_STEPS, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);    // KY * 256 / z
++static int32_t* zTab = nullptr;      // distance, 8.8 cells
++static int32_t* invTab = nullptr;    // KY * 256 / z
++
++// Work arrays live in PSRAM. Allocated on open (not at static init), so a
++// missing or exhausted PSRAM fails the launch instead of crashing on a null
++// pointer in the first frame. Repeat opens reuse the buffers.
++static bool voxelWorkAlloc() {
++  if (!fogPal)    fogPal    = (uint16_t (*)[256])heap_caps_calloc(16 * 256, sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  if (!hz)        hz        = (int32_t*)heap_caps_calloc(FB_MAX_W, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  if (!cloudSoft) cloudSoft = (uint8_t*)heap_caps_calloc(CLOUD_N * CLOUD_N, sizeof(uint8_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  if (!zTab)      zTab      = (int32_t*)heap_caps_calloc(MAX_STEPS, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  if (!invTab)    invTab    = (int32_t*)heap_caps_calloc(MAX_STEPS, sizeof(int32_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  return fogPal && hz && cloudSoft && zTab && invTab;
++}
  uint8_t fogTab[MAX_STEPS];    // 0..15
  uint8_t fogQ[MAX_STEPS];      // the same in 1/16 steps (0..240), for dithering between levels
  uint8_t zbTab[MAX_STEPS];     // depth for the z-buffer (2 per cell)
+@@ -3063,6 +3075,11 @@
+   H = h;
+   Serial.printf("Voxel Flight %dx%d\n", W, H);
+ 
++  if (!voxelWorkAlloc()) {
++    Serial.println(F("voxel: no PSRAM for work buffers"));
++    return false;
++  }
++
+   const size_t px = (size_t)W * (size_t)H;
+   const size_t ssBytes = (size_t)SS_N * (size_t)SS_N * sizeof(uint16_t);
+   if (!ssCol) ssCol = (uint16_t*)heap_caps_malloc(ssBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

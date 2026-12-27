@@ -125,14 +125,23 @@ check_project() {
     [ -f "$(series_file "$p")" ] || die "no series file at patches/$p/series"
 }
 
-first_patch() {
-    local patch
+last_patch() {
+    local patch last=""
     while IFS= read -r patch; do
         [ -n "$patch" ] || continue
         case "$patch" in \#*) continue ;; esac
-        echo "$patch"
-        return 0
+        last="$patch"
     done < "$(series_file "$1")"
+    echo "$last"
+}
+
+# True when $2's tree already carries the whole series. Only the LAST patch is a
+# safe probe: a later patch in a series can add lines inside the hunks of an
+# earlier one, so an earlier patch no longer reverse-applies on a patched tree.
+series_applied() {
+    local dir="$1" last
+    last="$(last_patch "$2")"
+    [ -n "$last" ] && git_apply_in "$dir" --check --reverse "$PATCH_ROOT/$2/$last" >/dev/null 2>&1
 }
 
 # Apply one patch, tolerating an already-applied patch.
@@ -163,6 +172,12 @@ do_apply() {
     sync_sources
     check_project "$p"
     dir="$(project_dir "$p")"
+    # The tree may already carry the whole series (a rebuild after an earlier
+    # apply), which keeps the build repeatable without a reset.
+    if series_applied "$dir" "$p"; then
+        info "patches/$p already applied"
+        return 0
+    fi
     info "applying patches/$p"
     while IFS= read -r patch; do
         [ -n "$patch" ] || continue
@@ -194,10 +209,12 @@ do_status() {
     check_project "$p"
     dir="$(project_dir "$p")"
     echo "-- $p ($(project_input "$p") @ $(lock_rev "$p"))"
+    local whole=0
+    series_applied "$dir" "$p" && whole=1
     while IFS= read -r patch; do
         [ -n "$patch" ] || continue
         case "$patch" in \#*) continue ;; esac
-        if git_apply_in "$dir" --check --reverse "$PATCH_ROOT/$p/$patch" >/dev/null 2>&1; then
+        if [ "$whole" = 1 ] || git_apply_in "$dir" --check --reverse "$PATCH_ROOT/$p/$patch" >/dev/null 2>&1; then
             echo "   applied     $patch"
         elif git_apply_in "$dir" --check "$PATCH_ROOT/$p/$patch" >/dev/null 2>&1; then
             echo "   not applied $patch"
@@ -226,15 +243,14 @@ do_refresh() {
 }
 
 do_rebase() {
-    local p="$1" q first dir applied=()
+    local p="$1" q dir applied=()
     [ -n "$p" ] || die "usage: patches.sh rebase <project>"
     [ -f "$(series_file "$p")" ] || die "no series file at patches/$p/series"
     # Remember which series were applied before the source reset.
     for q in $(projects); do
         dir="$(project_dir "$q")"
         [ -d "$dir" ] || continue
-        first="$(first_patch "$q")"
-        if [ -n "$first" ] && git_apply_in "$dir" --check --reverse "$PATCH_ROOT/$q/$first" >/dev/null 2>&1; then
+        if series_applied "$dir" "$q"; then
             applied+=("$q")
         fi
     done

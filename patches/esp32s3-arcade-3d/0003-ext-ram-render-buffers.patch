@@ -1,18 +1,31 @@
 diff --git a/render_player.cpp b/render_player.cpp
-index b0be340..be7b8ca 100644
 --- a/render_player.cpp
 +++ b/render_player.cpp
-@@ -69,7 +69,7 @@ static const uint16_t*   sIdx     = car2_indices;
+@@ -67,9 +67,9 @@
+ static const int8_t*     sNormals = car2_normals;
+ static const uint16_t*   sIdx     = car2_indices;
  
- // Per-vertex work arrays (internal .bss, ~16 KB)
+-// Per-vertex work arrays (internal .bss, ~16 KB)
++// Per-vertex work arrays (PSRAM, ~17 KB; allocated in initCarRenderer)
  struct VOut { float x, y, iz, depth, px, py; int16_t lr, lg, lb, sr, sg, sb; uint8_t lit; };
 -static VOut sV[car2_vert_count];
-+static VOut* sV = (VOut*)heap_caps_calloc(car2_vert_count, sizeof(VOut), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++static VOut* sV = nullptr;
  static uint16_t sOrder[car2_tri_count];   // draw order (far -> near)
  static uint16_t sVis[car2_tri_count];     // visible triangles
  static float    sDepth[car2_tri_count];   // their depth keys
+@@ -147,6 +147,11 @@
+ }
+ 
+ void initCarRenderer() {
++  // Work array in PSRAM: a failed allocation must fail the launch, not crash
++  // in the first frame on a null pointer.
++  if (!sV) sV = (VOut*)plat_alloc_psram((size_t)car2_vert_count * sizeof(VOut));
++  if (!sV) { plat_log("car: no memory for the vertex work array\n"); return; }
++
+   // ---- texture: paint-flagged texels -> 8-bit indices into an exact palette ----
+   const size_t bytes = TEX_W * TEX_H;
+   bool internal = true;
 diff --git a/render_road.cpp b/render_road.cpp
-index 96988d3..90b6794 100644
 --- a/render_road.cpp
 +++ b/render_road.cpp
 @@ -24,6 +24,7 @@
@@ -23,12 +36,22 @@ index 96988d3..90b6794 100644
  #include "render_road.h"
  #include "render_building.h"
  #include "render_scenery.h"
-@@ -60,7 +61,7 @@ struct SegView {
+@@ -60,7 +61,7 @@
    int    clipRow;       // rows >= clipRow are covered by nearer road
    bool   valid, roadVis;
  };
 -static SegView sv[DRAW_DIST];
-+static SegView* sv = (SegView*)heap_caps_calloc(DRAW_DIST, sizeof(SegView), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++static SegView* sv = nullptr;
  
  // Per-frame state
  static float sTime = 0;          // seconds (water animation)
+@@ -922,6 +923,9 @@
+ void drawRoad(float position, float playerX, float playerZdist, float cameraDepth) {
+   if (!sFogInit) initFog();
+   if (segCount <= 0) return;
++  // Segment view in PSRAM; no memory means no road this frame, not a crash.
++  if (!sv) sv = (SegView*)heap_caps_calloc(DRAW_DIST, sizeof(SegView), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++  if (!sv) return;
+   if (!textures_ready()) textures_init();
+   tex_beginFrame();
+   buildings_beginFrame();

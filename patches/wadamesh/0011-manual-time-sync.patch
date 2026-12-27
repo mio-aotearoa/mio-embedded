@@ -1,17 +1,40 @@
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -11,6 +11,10 @@
+@@ -11,6 +11,11 @@
    #include "helpers/esp32/SntpClockPush.h"   // every SNTP result -> the mesh clock (and its RTC chip)
  static SntpClockPush s_sntp_push;
  #endif
 +#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 +volatile bool g_manual_time_sync_pending = false;
 +volatile bool g_manual_time_sync_turn_off_after = false;
++volatile uint32_t g_manual_time_sync_deadline_ms = 0;   // 0 = no manual sync in flight
 +#endif
  #if defined(ESP32_PLATFORM) && defined(HAS_TOUCH_UI)
  #include <Preferences.h>
  #include <esp_system.h>
-@@ -2262,6 +2266,13 @@
+@@ -2257,11 +2262,35 @@
+         }
+       }
+     }
++    /* A manual sync must not outlive its attempt: a network that never joins
++     * would leave the flags set, so a later connection would kick SNTP and
++     * (with turn_off_after) drop Wi-Fi then. Give join + the server 45 s, then
++     * give up: put the radio back the way the button found it and say so. */
++#if defined(HAS_TOUCH_UI) && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
++    if (g_manual_time_sync_deadline_ms != 0 &&
++        (int32_t)(millis() - g_manual_time_sync_deadline_ms) >= 0) {
++      g_manual_time_sync_deadline_ms = 0;
++      g_manual_time_sync_pending = false;
++      if (g_manual_time_sync_turn_off_after) {
++        g_manual_time_sync_turn_off_after = false;
++        wifiConfigSetRadioEnabled(false);
++        wifiConfigRequestApply();
++      }
++      ui_task.showAlert(TR("Clock sync timed out"), 1800);
++    }
++#endif
+     /* SNTP: kick off when Wi-Fi associates; every time system time syncs (the
+      * first result and SNTP's own hourly re-syncs), push it into the mesh RTC so
       * timestamps on messages are accurate and an RTC chip gets it too
       * (SntpClockPush.h has why "first result only" was not enough). */
      if (WiFi.status() == WL_CONNECTED) {
@@ -25,15 +48,18 @@
  #if defined(HAS_TOUCH_UI) && defined(ESP32)
        wifiRoamAdopt(wifi_roam_slot);
  #endif
-@@ -2336,6 +2347,13 @@
+@@ -2336,6 +2365,16 @@
  #if defined(HAS_TOUCH_UI)
            if (report) ui_task.showAlert(TR("Clock synced"), 1200);   // answers "Sync clock from system"
  #endif
 +#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
-+          if (report && g_manual_time_sync_turn_off_after) {
-+            g_manual_time_sync_turn_off_after = false;
-+            wifiConfigSetRadioEnabled(false);
-+            wifiConfigRequestApply();
++          if (report) {
++            g_manual_time_sync_deadline_ms = 0;   // the manual sync, if any, is done
++            if (g_manual_time_sync_turn_off_after) {
++              g_manual_time_sync_turn_off_after = false;
++              wifiConfigSetRadioEnabled(false);
++              wifiConfigRequestApply();
++            }
 +          }
 +#endif
          }
@@ -41,18 +67,19 @@
      } else {
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -18576,6 +18576,10 @@
+@@ -18576,6 +18576,11 @@
  // Set by src/main.cpp on the S3 boards (its Wi-Fi loop owns SNTP); null where nothing
  // restarts SNTP for us (the P4 IDF builds, the web host), which keep the plain copy.
  void (*g_sntp_resync_hook)() = nullptr;
 +#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 +extern volatile bool g_manual_time_sync_pending;
 +extern volatile bool g_manual_time_sync_turn_off_after;
++extern volatile uint32_t g_manual_time_sync_deadline_ms;
 +#endif
  
  static void syncClockCb(lv_event_t* e) {
    if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
-@@ -18594,6 +18598,28 @@
+@@ -18594,6 +18599,29 @@
    g_lv.task->showAlert(ok ? TR("Clock synced") : TR("No system time yet"), 900);
  }
  
@@ -74,6 +101,7 @@
 +  wifiConfigRequestApply();
 +  g_manual_time_sync_pending = true;
 +  if (!was_on) g_manual_time_sync_turn_off_after = true;
++  g_manual_time_sync_deadline_ms = millis() + 45000;   // join + time server, then give up
 +  g_lv.task->showAlert(TR("Wi-Fi on; syncing clock\xE2\x80\xA6"), 1500);
 +}
 +#endif
@@ -81,7 +109,7 @@
  // Chat-save fallback dropdown (Settings -> General): selection index -> number
  // of consecutive failed background history writes before the flush retries
  // synchronously on the UI task (0 = background retries only, never hitch).
-@@ -25178,6 +25204,9 @@
+@@ -25178,6 +25206,9 @@
    {
      lv_obj_t* c = setCard("Set the time");
      setActionRow(c, UI_ICON_REFRESH_CW, "Sync clock from system", nullptr, syncClockCb, nullptr, SET_NORMAL, false);
@@ -91,3 +119,17 @@
      // By hand, for a device with no GPS fix, no network and no phone (#105). Prefilled
      // with the clock's reading, so a correction is an edit of a digit or two.
      s_clockset_ta = setField(c, "By hand (local time)", "YYYY-MM-DD HH:MM", 16);
+@@ -27470,6 +27501,13 @@
+ #endif
+ static void wifiRadioSwitch(bool on) {
+   wifiConfigSetRadioEnabled(on);
++#if defined(MULTI_TRANSPORT_COMPANION)
++  if (!on) {   // a manual sync cannot finish with the radio off; drop it
++    g_manual_time_sync_pending = false;
++    g_manual_time_sync_turn_off_after = false;
++    g_manual_time_sync_deadline_ms = 0;
++  }
++#endif
+ #if !defined(TLORA_PAGER) && !defined(HAS_TANMATSU)
+   s_wifi_switch_rejoin_ms = on ? millis() : 0;
+ #endif
