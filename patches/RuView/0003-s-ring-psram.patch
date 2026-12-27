@@ -1,0 +1,71 @@
+diff --git a/firmware/esp32-csi-node/main/edge_processing.c b/firmware/esp32-csi-node/main/edge_processing.c
+index a2485d4..38c0ee3 100644
+--- a/firmware/esp32-csi-node/main/edge_processing.c
++++ b/firmware/esp32-csi-node/main/edge_processing.c
+@@ -53,7 +53,7 @@ static const char *TAG = "edge_proc";
+  * SPSC Ring Buffer (lock-free, single-producer single-consumer)
+  * ====================================================================== */
+ 
+-static edge_ring_buf_t s_ring;
++static edge_ring_buf_t *s_ring = NULL;
+ static uint32_t s_ring_drops;  /* Frames dropped due to full ring buffer. */
+ 
+ /* Scratch buffers for BPM estimation — moved from stack to static to avoid
+@@ -65,13 +65,13 @@ static float *s_scratch_hr = NULL;
+ static inline bool ring_push(const uint8_t *iq, uint16_t len,
+                              int8_t rssi, uint8_t channel)
+ {
+-    uint32_t next = (s_ring.head + 1) % EDGE_RING_SLOTS;
+-    if (next == s_ring.tail) {
++    uint32_t next = (s_ring->head + 1) % EDGE_RING_SLOTS;
++    if (next == s_ring->tail) {
+         s_ring_drops++;
+         return false;  /* Full — drop frame. */
+     }
+ 
+-    edge_ring_slot_t *slot = &s_ring.slots[s_ring.head];
++    edge_ring_slot_t *slot = &s_ring->slots[s_ring->head];
+     uint16_t copy_len = (len > EDGE_MAX_IQ_BYTES) ? EDGE_MAX_IQ_BYTES : len;
+     memcpy(slot->iq_data, iq, copy_len);
+     slot->iq_len = copy_len;
+@@ -81,20 +81,20 @@ static inline bool ring_push(const uint8_t *iq, uint16_t len,
+ 
+     /* Memory barrier: ensure slot data is visible before advancing head. */
+     __sync_synchronize();
+-    s_ring.head = next;
++    s_ring->head = next;
+     return true;
+ }
+ 
+ static inline bool ring_pop(edge_ring_slot_t *out)
+ {
+-    if (s_ring.tail == s_ring.head) {
++    if (s_ring->tail == s_ring->head) {
+         return false;  /* Empty. */
+     }
+ 
+-    memcpy(out, &s_ring.slots[s_ring.tail], sizeof(edge_ring_slot_t));
++    memcpy(out, &s_ring->slots[s_ring->tail], sizeof(edge_ring_slot_t));
+ 
+     __sync_synchronize();
+-    s_ring.tail = (s_ring.tail + 1) % EDGE_RING_SLOTS;
++    s_ring->tail = (s_ring->tail + 1) % EDGE_RING_SLOTS;
+     return true;
+ }
+ 
+@@ -1457,7 +1457,14 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
+              s_cfg.vital_interval_ms, s_cfg.presence_thresh);
+ 
+     /* Reset all state. */
+-    memset(&s_ring, 0, sizeof(s_ring));
++    if (!s_ring) {
++        s_ring = heap_caps_calloc(1, sizeof(edge_ring_buf_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++    }
++    if (!s_ring) {
++        ESP_LOGE(TAG, "Failed to allocate edge ring buffer in PSRAM");
++        return ESP_ERR_NO_MEM;
++    }
++    memset(s_ring, 0, sizeof(*s_ring));
+     memset(s_subcarrier_var, 0, EDGE_MAX_SUBCARRIERS * sizeof(edge_welford_t));
+     memset(s_prev_phase, 0, EDGE_MAX_SUBCARRIERS * sizeof(float));
+     s_phase_initialized = false;

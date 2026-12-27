@@ -290,7 +290,7 @@
 
               cd "$root"
               ./scripts/sync-third-party.sh --from "${thirdParty}"
-              ./scripts/patches.sh apply wadamesh TactileBrowser TactileBrowserCore \
+              ./scripts/patches.sh apply wadamesh RuView TactileBrowser TactileBrowserCore \
                 esp32-ai esp32s3-arcade-3d voxel-flight
               ./scripts/duktape.sh
 

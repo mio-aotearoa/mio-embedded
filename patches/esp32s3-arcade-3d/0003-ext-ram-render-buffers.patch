@@ -1,0 +1,34 @@
+diff --git a/render_player.cpp b/render_player.cpp
+index b0be340..be7b8ca 100644
+--- a/render_player.cpp
++++ b/render_player.cpp
+@@ -69,7 +69,7 @@ static const uint16_t*   sIdx     = car2_indices;
+ 
+ // Per-vertex work arrays (internal .bss, ~16 KB)
+ struct VOut { float x, y, iz, depth, px, py; int16_t lr, lg, lb, sr, sg, sb; uint8_t lit; };
+-static VOut sV[car2_vert_count];
++static VOut* sV = (VOut*)heap_caps_calloc(car2_vert_count, sizeof(VOut), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+ static uint16_t sOrder[car2_tri_count];   // draw order (far -> near)
+ static uint16_t sVis[car2_tri_count];     // visible triangles
+ static float    sDepth[car2_tri_count];   // their depth keys
+diff --git a/render_road.cpp b/render_road.cpp
+index 96988d3..90b6794 100644
+--- a/render_road.cpp
++++ b/render_road.cpp
+@@ -24,6 +24,7 @@
+ #pragma GCC optimize("O2")
+ 
+ #include <Arduino.h>          // millis(): water animation
++#include <esp_heap_caps.h>
+ #include "render_road.h"
+ #include "render_building.h"
+ #include "render_scenery.h"
+@@ -60,7 +61,7 @@ struct SegView {
+   int    clipRow;       // rows >= clipRow are covered by nearer road
+   bool   valid, roadVis;
+ };
+-static SegView sv[DRAW_DIST];
++static SegView* sv = (SegView*)heap_caps_calloc(DRAW_DIST, sizeof(SegView), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+ 
+ // Per-frame state
+ static float sTime = 0;          // seconds (water animation)
