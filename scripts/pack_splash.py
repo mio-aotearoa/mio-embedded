@@ -134,20 +134,45 @@ def main():
     info = board_info(args.board)
     width, height = info["resolution"]
     if str(info.get("display_type", "")).startswith("gc"):
-        raise SystemExit("grayscale boards need process-cli's dithering; not supported here")
+        # gc* boards are grayscale; this fallback packs black/white only.
+        pass
+    display_type = info.get("display_type", "spectra6")
     os.makedirs(args.out, exist_ok=True)
     os.makedirs("/tmp/splash-work", exist_ok=True)
+
+    # Reuse the upstream SVG generators for the screens that need them. The
+    # upstream module imports qrcode only for the splash screen's QR modules,
+    # so provide a harmless stub; the other generators do not use it.
+    import sys as _sys
+    import types as _types
+    _qrcode = _types.ModuleType("qrcode")
+    _qrcode.constants = _types.SimpleNamespace(ERROR_CORRECT_M=0)
+    _qrcode.QRCode = lambda **_kw: None
+    _sys.modules.setdefault("qrcode", _qrcode)
+    _sys.path.insert(0, os.path.join(PHOTOFRAME, "scripts"))
+    import generate_splash as _gs
+    import boards as _boards
+
+    wake_key = _boards.BOARD_WAKE_KEY[args.board]
+    setup_hold = _boards.BOARD_WIFI_SETUP_HOLD[args.board]
 
     qr_a = (int(width * 0.26), int(height * 0.66), 110)
     qr_b = (int(width * 0.60), int(height * 0.66), 110)
 
+    splash_svg = svg_for(width, height, "Scan the QR codes to set up your frame", qr_a, qr_b)
+    setup_svg, setup_qr_x, setup_qr_y, setup_qr_size = _gs.generate_setup_complete_svg(width, height)
+    wifi_svg, _, _, _ = _gs.generate_wifi_rejected_svg(width, height, wake_key, setup_hold)
+    hotspot_svg, _, _, _ = _gs.generate_hotspot_complete_svg(width, height, wake_key)
+
     screens = [
-        ("splash", "Scan the QR codes to set up your frame", qr_a, qr_b),
-        ("setup_complete", "Scan the QR code to open the web interface", qr_a, qr_b),
+        ("splash", splash_svg),
+        ("setup_complete", setup_svg),
+        ("wifi_rejected", wifi_svg),
+        ("hotspot_complete", hotspot_svg),
     ]
-    for name, subtitle, a, b in screens:
+    for name, svg_text in screens:
         png = f"/tmp/splash-work/{name}.png"
-        gray = rasterize(svg_for(width, height, subtitle, a, b), width, height, png)
+        gray = rasterize(svg_text, width, height, png)
         raw = pack(gray, width, height)
         path = os.path.join(args.out, f"{name}.epdgz")
         write_epdgz(raw, path)
@@ -160,9 +185,11 @@ def main():
             f"#define SPLASH_WIFI_QR_X {qr_a[0]}\n"
             f"#define SPLASH_WIFI_QR_Y {qr_a[1]}\n"
             f"#define SPLASH_WIFI_QR_SIZE {qr_a[2]}\n"
-            f"#define SETUP_COMPLETE_QR_X {qr_b[0]}\n"
-            f"#define SETUP_COMPLETE_QR_Y {qr_b[1]}\n"
-            f"#define SETUP_COMPLETE_QR_SIZE {qr_b[2]}\n"
+            f"#define SETUP_COMPLETE_QR_X {setup_qr_x}\n"
+            f"#define SETUP_COMPLETE_QR_Y {setup_qr_y}\n"
+            f"#define SETUP_COMPLETE_QR_SIZE {setup_qr_size}\n"
+            f'#define SPLASH_DISPLAY_TYPE "{display_type}"\n'
+            f'#define SPLASH_BOARD "{args.board}"\n'
         )
     print(f"meta: {meta}")
 

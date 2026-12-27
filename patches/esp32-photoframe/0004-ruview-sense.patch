@@ -1,3 +1,15 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 0664f53..d6cc710 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -83,6 +83,7 @@ set(PRIV_REQUIRES
+     bt
+     app_update
+     board_hal
++    ruview_sense
+     espressif__qrcode
+     epaper
+     epaper_src
 diff --git a/main/http_server.c b/main/http_server.c
 index b102de7..a9883cb 100644
 --- a/main/http_server.c
