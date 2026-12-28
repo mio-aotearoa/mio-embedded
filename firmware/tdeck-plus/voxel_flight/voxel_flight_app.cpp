@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "voxel_flight_app.h"
 
-#include "app_toast.h"
 #include "cpu_boost.h"
 #include "game_canvas.h"
 #include "i18n.h"
@@ -61,9 +60,8 @@ bool VoxelFlightApp::open(void)
     cpuBoostAcquire();
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Voxel Flight"));
-    // Fullscreen, like OutRun: the status bar is hidden while the game runs and
-    // Q / Backspace / Esc exits. A slim top bar let the 320x240 frame meet the
-    // host bar, and the bar was drawn over or missed taps.
+    // Fullscreen, like OutRun: the host top bar is hidden while the game runs,
+    // and Q / Backspace / Esc exits.
     const int want_w = lv_disp_get_hor_res(nullptr);
     const int want_h = lv_disp_get_ver_res(nullptr);
 
