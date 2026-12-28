@@ -30,9 +30,11 @@ struct Mirror
     const char* host;
 };
 constexpr Mirror kMirrors[] = {
-    {"https://ftp.fau.de/kiwix/zim/", "ftp.fau.de"},
+    // mirrors.dotsrc.org answers this board. ftp.fau.de is last: it refuses the
+    // connection here (HTTP -1) every time, so it only wastes a try up front.
     {"https://mirrors.dotsrc.org/kiwix/zim/", "mirrors.dotsrc.org"},
     {"https://ftp.nluug.nl/pub/kiwix/zim/", "ftp.nluug.nl"},
+    {"https://ftp.fau.de/kiwix/zim/", "ftp.fau.de"},
 };
 constexpr size_t kMirrorCount = sizeof kMirrors / sizeof kMirrors[0];
 constexpr const char* kBase = kMirrors[0].base;

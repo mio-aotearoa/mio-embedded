@@ -150,7 +150,10 @@ void downloadTask(void *)
 
 bool spawnDownloadTask(void)
 {
-    static const uint32_t kSizes[] = {20 * 1024, 16 * 1024, 12 * 1024, 10 * 1024};
+    // Smaller steps: with the Kiwix page open the largest internal block is near
+    // 10 KB, and the TLS record buffers live in PSRAM anyway.
+    static const uint32_t kSizes[] = {20 * 1024, 16 * 1024, 12 * 1024, 10 * 1024, 8 * 1024,
+                                      6 * 1024};
     // Core 0 with Wi-Fi/LwIP: TLS from the other core often returns HTTP -1.
     return staticTaskSpawn(&s_task, &s_mem, downloadTask, "httpdl", nullptr, 4, 0, kSizes,
                            sizeof kSizes / sizeof kSizes[0], "httpdl") != nullptr;
