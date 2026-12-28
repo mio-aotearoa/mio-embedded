@@ -56,6 +56,7 @@ When adding or changing firmware apps:
 | RuView | ESP32-S3 CSI edge sensing (`components/ruview_sense`, RuView flake input); T-Deck drawer app + E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
 | ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/` |
+| SLOOP (FM-1) | `sloop-fm1` flake input (`third_party/sloop-fm1`); thin wrapper in `firmware/sloop-fm1/`; JieLi toolchain + 3 AC79 SDK files fetched to `.toolchains/fm1/` |
 
 ## Docs
 

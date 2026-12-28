@@ -11,6 +11,7 @@ patches/<project>/    quilt-style series; dirty tree = series applied
 firmware/tdeck-plus/  T-Deck apps + build.sh
 firmware/reterminal-e1002{,-open}/
 firmware/zt706s/      OpenOSC build wrapper (ZT706S)
+firmware/sloop-fm1/   SLOOP build wrapper (M-VAVE FM-1, JieLi AC79)
 scripts/patches.sh
 ```
 
@@ -67,6 +68,13 @@ Base firmware is upstream `bve/OpenOSC` (flake input `openosc`, synced to
 `zt706s_firmware` PlatformIO environments; `firmware/zt706s/build.sh` is the
 thin wrapper. Local changes, if any, go in `patches/OpenOSC/`.
 
+## SLOOP (M-VAVE FM-1)
+
+Base firmware is upstream `isod89/sloop-fm1` (flake input `sloop-fm1`, synced to
+`third_party/sloop-fm1`). The FM-1 has a JieLi AC79 SoC, so this build shares
+nothing with the ESP32 targets. `firmware/sloop-fm1/build.sh` is the thin
+wrapper; local changes, if any, go in `patches/sloop-fm1/`.
+
 ## Build
 
 * `nix build` / `.#host-tests` — hermetic ZIM (and companion) host tests.
@@ -75,3 +83,5 @@ thin wrapper. Local changes, if any, go in `patches/OpenOSC/`.
 * E1002: IDF export + `firmware/reterminal-e1002/build.sh`.
 * ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
   `.platformio/`).
+* FM-1: `nix run .#sloop-fm1` (JieLi toolchain and AC79 SDK files fetched into
+  `.toolchains/fm1/`).

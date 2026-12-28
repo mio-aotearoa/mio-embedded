@@ -26,3 +26,6 @@ out/
 # Python bytecode
 **/__pycache__/
 *.py[cod]
+
+# Artifact from ./result/bin/test_zim_archive run in the repo root.
+host-test.zim

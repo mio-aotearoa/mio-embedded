@@ -238,6 +238,7 @@
         "nixpkgs": "nixpkgs",
         "openosc": "openosc",
         "ruview": "ruview",
+        "sloop-fm1": "sloop-fm1",
         "tactile-browser": "tactile-browser",
         "voxel-flight": "voxel-flight",
         "wadamesh": "wadamesh",
@@ -257,6 +258,22 @@
       "original": {
         "owner": "ruvnet",
         "repo": "RuView",
+        "type": "github"
+      }
+    },
+    "sloop-fm1": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793759721,
+        "narHash": "sha256-kfBAdC2t2CRvh9gLdl4x4zMqVQfUNy4YQroXxsruM54=",
+        "owner": "isod89",
+        "repo": "sloop-fm1",
+        "rev": "bac9c05ea7627449405aa10e48da21d75b6c8c56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "isod89",
+        "repo": "sloop-fm1",
         "type": "github"
       }
     },

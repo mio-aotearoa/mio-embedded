@@ -1,6 +1,6 @@
 # meshcore-tdeck-and-photoframe
 
-Three firmwares built from upstream sources pinned in `flake.lock` plus local
+Four firmwares built from upstream sources pinned in `flake.lock` plus local
 patch series (`patches/`, `scripts/patches.sh`). Nothing upstream is copied
 into the tree.
 
@@ -9,6 +9,7 @@ into the tree.
 | [`firmware/tdeck-plus`](firmware/tdeck-plus) | LilyGO T-Deck Plus | wadamesh-tak + drawer apps (Kiwix, ESP-AI, Browser, LocalSend, Download, Elements, RuView, OutRun, Voxel Flight) |
 | [`firmware/reterminal-e1002`](firmware/reterminal-e1002) | Seeed reTerminal E1002 | photoframe + AirDrop (`switch` / `coex`) and FoA open concurrent radio |
 | [`firmware/zt706s`](firmware/zt706s) | ZT706S scopemeter (STM32H7B0) | OpenOSC oscilloscope, multimeter and signal generator |
+| [`firmware/sloop-fm1`](firmware/sloop-fm1) | M-VAVE FM-1 groovebox (JieLi AC79) | SLOOP groovebox firmware |
 
 ```bash
 git clone <this-repo> && cd <this-repo>
@@ -71,6 +72,22 @@ nix develop -c firmware/zt706s/build.sh
 
 See [`firmware/zt706s/README.md`](firmware/zt706s/README.md) for outputs and
 install notes.
+
+## SLOOP (M-VAVE FM-1)
+
+Upstream: [`isod89/sloop-fm1`](https://github.com/isod89/sloop-fm1) (flake input
+`sloop-fm1`, synced to `third_party/sloop-fm1`). The FM-1 uses a JieLi AC79
+SoC, not an ESP32. The build needs the JieLi Linux toolchain and three AC79 SDK
+files; the wrapper downloads both into `.toolchains/fm1/` and checks their
+hashes.
+
+```bash
+nix run .#sloop-fm1                    # package identity FM-1_900
+nix run .#sloop-fm1 -- --release 2.8   # release package
+```
+
+See [`firmware/sloop-fm1/README.md`](firmware/sloop-fm1/README.md) for outputs
+and install notes.
 
 ```bash
 nix build .#host-tests \

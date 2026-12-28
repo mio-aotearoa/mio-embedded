@@ -102,6 +102,13 @@
       url = "github:ruvnet/RuView";
       flake = false;
     };
+    # SLOOP: the M-VAVE FM-1 groovebox firmware (JieLi AC79, not ESP32). Built by
+    # firmware/sloop-fm1/build.sh; its toolchain and AC79 SDK files are not in
+    # the tree, so that build stays outside the Nix sandbox too.
+    sloop-fm1 = {
+      url = "github:isod89/sloop-fm1";
+      flake = false;
+    };
   };
 
   outputs =
@@ -126,6 +133,7 @@
       lexbor,
       openosc,
       ruview,
+      sloop-fm1,
       ...
     }:
     let
@@ -181,6 +189,7 @@
               cp -r ${tactile-browser} $out/TactileBrowser
               cp -r ${openosc} $out/OpenOSC
               cp -r ${ruview} $out/RuView
+              cp -r ${sloop-fm1} $out/sloop-fm1
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \
@@ -310,12 +319,47 @@
               platforms = platforms.unix;
             };
           };
+
+          # SLOOP (M-VAVE FM-1). The JieLi toolchain and the AC79 SDK files are
+          # downloaded by the wrapper into .toolchains/fm1/, so this only brings
+          # the host tools: Python with Pillow, curl, xz, git.
+          sloopBuilder = pkgs.writeShellApplication {
+            name = "sloop-build";
+            runtimeInputs = [
+              (pkgs.python3.withPackages (ps: [ ps.pillow ]))
+              pkgs.git
+              pkgs.curl
+              pkgs.xz
+              pkgs.gnumake
+              pkgs.which
+              pkgs.coreutils
+              pkgs.findutils
+              pkgs.gcc
+              pkgs.cacert
+            ];
+            text = ''
+              root="$(pwd)"
+              if [ ! -d "$root/firmware/sloop-fm1" ]; then
+                echo "error: run this from the repository root (firmware/sloop-fm1 not found)" >&2
+                exit 1
+              fi
+
+              export SSL_CERT_FILE="''${SSL_CERT_FILE:-${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt}"
+              exec "$root/firmware/sloop-fm1/build.sh" --from "${thirdParty}" "$@"
+            '';
+            meta = with pkgs.lib; {
+              description = "Build the SLOOP firmware for the M-VAVE FM-1";
+              license = licenses.gpl3Plus;
+              platforms = platforms.unix;
+            };
+          };
         in
         {
           default = hostTests;
           host-tests = hostTests;
           third-party = thirdParty;
           tdeck-builder = tdeckBuilder;
+          sloop-builder = sloopBuilder;
         }
       );
 
@@ -328,6 +372,10 @@
           firmware = {
             type = "app";
             program = "${self.packages.${system}.tdeck-builder}/bin/tdeck-build";
+          };
+          sloop-fm1 = {
+            type = "app";
+            program = "${self.packages.${system}.sloop-builder}/bin/sloop-build";
           };
           default = self.apps.${system}.firmware;
         }
@@ -343,13 +391,15 @@
             packages = [
               pkgs.platformio
               pkgs.git
-              pkgs.python3
+              # python3 with Pillow: PlatformIO, and SLOOP's build (tools/build.py).
+              (pkgs.python3.withPackages (ps: [ ps.pillow ]))
               pkgs.gnumake
               pkgs.cacert
               pkgs.coreutils
               pkgs.findutils
               pkgs.curl
               pkgs.which
+              pkgs.xz
               # E1002 asset generation / flashing helpers. ESP-IDF itself is
               # still installed outside Nix (see firmware/reterminal-e1002/README.md).
               pkgs.nodejs
