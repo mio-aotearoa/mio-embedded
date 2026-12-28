@@ -1,0 +1,210 @@
+diff --git a/src/helpers/input/TDeckKeyboard.cpp b/src/helpers/input/TDeckKeyboard.cpp
+index 84a371a..4196b75 100644
+--- a/src/helpers/input/TDeckKeyboard.cpp
++++ b/src/helpers/input/TDeckKeyboard.cpp
+@@ -18,6 +18,12 @@ static portMUX_TYPE s_keyboard_mux = portMUX_INITIALIZER_UNLOCKED;
+ static uint8_t s_ring[16];
+ static uint8_t s_head = 0;
+ static uint8_t s_tail = 0;
++// Releases, in their own ring: an app page that holds a note (SLOOP) needs the
++// key going up. A ring of its own keeps a fast press and release in order even
++// when the presses have not been drained yet.
++static uint8_t s_up_ring[16];
++static uint8_t s_up_head = 0;
++static uint8_t s_up_tail = 0;
+ static bool             s_inited = false;
+ enum class KeyboardMode : uint8_t { Probe, Raw, Legacy };
+ // How long to keep asking the C3 for raw frames before settling for legacy mode.
+@@ -45,6 +51,15 @@ static void ringPushLocked(uint8_t key) {
+   }
+ }
+ 
++static void ringPushUpLocked(uint8_t key) {
++  if (!key) return;
++  const uint8_t next = (uint8_t)((s_up_head + 1) & 15);
++  if (next != s_up_tail) {
++    s_up_ring[s_up_head] = key;
++    s_up_head = next;
++  }
++}
++
+ static void keyboardCommand(uint8_t command) {
+   Wire.beginTransmission(PIN_KB_ADDR);
+   Wire.write(command);
+@@ -65,7 +80,8 @@ bool tdeckKeyboardMicHeld() { return s_mic_held; }
+ 
+ static void processRawFrame(const uint8_t frame[TDeckKeyboardState::COLS], uint32_t now_ms) {
+   s_mic_held = (frame[0] & (1u << 6)) && !(frame[0] & (1u << 2));
+-  uint8_t keys[16];
++  uint8_t keys[16], ups[16];
++  size_t up_count = 0;
+   portENTER_CRITICAL(&s_keyboard_mux);
+   const uint32_t generation = s_modifier_mode_generation;
+   if (generation != s_modifier_generation_applied) {
+@@ -75,8 +91,10 @@ static void processRawFrame(const uint8_t frame[TDeckKeyboardState::COLS], uint3
+     s_modifier_generation_applied = generation;
+   } else {
+     const size_t key_count = s_raw_state.update(frame, now_ms, keys, sizeof keys,
+-                                                s_modifier_input_allowed);
++                                                s_modifier_input_allowed,
++                                                ups, sizeof ups, &up_count);
+     for (size_t i = 0; i < key_count; ++i) ringPushLocked(keys[i]);
++    for (size_t i = 0; i < up_count; ++i) ringPushUpLocked(ups[i]);
+   }
+   portEXIT_CRITICAL(&s_keyboard_mux);
+ }
+@@ -351,12 +369,25 @@ int tdeckKeyboardReadKey() {
+   return key;
+ }
+ 
++int tdeckKeyboardReadReleasedKey() {
++  portENTER_CRITICAL(&s_keyboard_mux);
++  if (s_up_tail == s_up_head) {
++    portEXIT_CRITICAL(&s_keyboard_mux);
++    return 0;
++  }
++  const uint8_t key = s_up_ring[s_up_tail];
++  s_up_tail = (uint8_t)((s_up_tail + 1) & 15);
++  portEXIT_CRITICAL(&s_keyboard_mux);
++  return key;
++}
++
+ void tdeckKeyboardDiscardModifiers() {
+   portENTER_CRITICAL(&s_keyboard_mux);
+   if (s_modifier_input_allowed) {
+     s_modifier_input_allowed = false;
+     ++s_modifier_mode_generation;
+     s_tail = s_head;
++    s_up_tail = s_up_head;
+   }
+   portEXIT_CRITICAL(&s_keyboard_mux);
+ }
+diff --git a/src/helpers/input/TDeckKeyboard.h b/src/helpers/input/TDeckKeyboard.h
+index 62e52bb..5f77b44 100644
+--- a/src/helpers/input/TDeckKeyboard.h
++++ b/src/helpers/input/TDeckKeyboard.h
+@@ -38,6 +38,12 @@ void tdeckKeyboardPoll();
+ /** Pop the next buffered key (ASCII), or 0 if none. Safe from the UI thread. */
+ int tdeckKeyboardReadKey();
+ 
++/** Pop the next buffered key RELEASE, or 0 if none. The value is the character
++ *  the key's press sent, so a note map resolves the same note on the way up. Raw
++ *  keyboard mode only: the older protocol reports no releases and this stays 0.
++ *  Safe from the UI thread. */
++int tdeckKeyboardReadReleasedKey();
++
+ /** The Mic key (the one with the microphone; Sym + it types 0) held down on its
+  *  own, for push-to-talk. Raw keyboard mode only: the older protocol reports no
+  *  releases, so this stays false there. Safe from the UI thread. */
+diff --git a/src/helpers/input/TDeckKeyboardState.h b/src/helpers/input/TDeckKeyboardState.h
+index 37c197e..dd4b079 100644
+--- a/src/helpers/input/TDeckKeyboardState.h
++++ b/src/helpers/input/TDeckKeyboardState.h
+@@ -10,8 +10,14 @@ class TDeckKeyboardState {
+  public:
+   static constexpr size_t COLS = 5;
+ 
++  // Fills out[] with the keys that went down this frame (returns how many) and,
++  // when up[] is given, up[] with the keys that went up (up_count). A release
++  // repeats the character its press sent, so Shift+Z releases as 'Z' even when
++  // Shift itself came up first.
+   size_t update(const uint8_t current[COLS], uint32_t now_ms,
+-                uint8_t* out, size_t out_capacity, bool modifiers_enabled = true) {
++                uint8_t* out, size_t out_capacity, bool modifiers_enabled = true,
++                uint8_t* up = nullptr, size_t up_capacity = 0,
++                size_t* up_count = nullptr) {
+     static const char base[COLS][7] = {
+       {'q', 'w', '\0', 'a', '\0', ' ', '\0'},
+       {'e', 's', 'd', 'p', 'x', 'z', '\0'},
+@@ -50,10 +56,24 @@ class TDeckKeyboardState {
+ 
+     // Held OR latched: a tap arms it for the next key, a double tap locks it.
+     const bool shift = modifiers_enabled && (down(1, 6) || down(2, 3) || shift_.latched());
+-    size_t written = 0;
++    size_t written = 0, up_written = 0;
+     auto emit = [&](uint8_t key) {
+       if (written < out_capacity) out[written++] = key;
+     };
++    auto emit_up = [&](uint8_t key) {
++      if (up != nullptr && up_written < up_capacity) up[up_written++] = key;
++    };
++    // The keys that came up since the last frame, with the character they sent.
++    for (uint8_t row = 0; row < 7; ++row) {
++      for (size_t col = 0; col < COLS; ++col) {
++        if ((col == 0 && (row == 2 || row == 4)) ||
++            (col == 1 && row == 6) || (col == 2 && row == 3)) continue;
++        if (!released(col, row)) continue;
++        const uint8_t was = sent_[col][row];
++        sent_[col][row] = 0;
++        if (was) emit_up(was);
++      }
++    }
+     for (uint8_t row = 0; row < 7; ++row) {
+       for (size_t col = 0; col < COLS; ++col) {
+         if (!pressed(col, row)) continue;
+@@ -90,11 +110,13 @@ class TDeckKeyboardState {
+         if (key == '\0') continue;
+         char resolved = key;
+         if (!use_symbols && shift && resolved >= 'a' && resolved <= 'z') resolved -= 32;
++        sent_[col][row] = (uint8_t)resolved;
+         emit((uint8_t)resolved);
+       }
+     }
+ 
+     for (size_t col = 0; col < COLS; ++col) previous_[col] = current[col] & 0x7F;
++    if (up_count != nullptr) *up_count = up_written;
+     return written;
+   }
+ 
+@@ -102,6 +124,8 @@ class TDeckKeyboardState {
+     symbol_.baseline((current[0] & (uint8_t)(1U << 2)) != 0);
+     alt_.baseline((current[0] & (uint8_t)(1U << 4)) != 0);
+     for (size_t col = 0; col < COLS; ++col) previous_[col] = current[col] & 0x7F;
++    for (size_t col = 0; col < COLS; ++col)
++      for (size_t row = 0; row < 7; ++row) sent_[col][row] = 0;
+   }
+ 
+   void discardModifiers() {
+@@ -111,6 +135,8 @@ class TDeckKeyboardState {
+ 
+  private:
+   uint8_t previous_[COLS] = {};
++  // The character each held cell sent, for its release (0: none).
++  uint8_t sent_[COLS][7] = {};
+   LatchedModifier symbol_;
+   LatchedModifier alt_;
+   // Shift latches like the other two (#344). It used to be a bare "is it held"
+--- a/src/ui-touch/UITask.cpp
++++ b/src/ui-touch/UITask.cpp
+@@ -67162,6 +67162,17 @@
+   }
+ }
+ 
++// A key going up. Only a page that holds a note while the key is down (SLOOP)
++// uses it; every other handler in the UI acts on the press alone.
++static void handleHwKeyUp(int key) {
++#if defined(HAS_TDECK_KEYBOARD) && WADAMESH_SLOOP
++  if (!g_lv.keyboard) return;
++  if (SloopApp::isOpen()) { SloopApp::keyUp((uint32_t)key); return; }
++#else
++  (void)key;
++#endif
++}
++
+ static void handleHwKey(int key) {
+   if (key != ' ') s_hw_last_space_ms = 0;
+   if (!g_lv.keyboard) return;
+@@ -102502,6 +102513,13 @@
+     if (_screen_off) tdeckKeyboardDiscardModifiers();
+     handleHwKey(key);
+   }
++  // ... and the releases, which only an app page holding a note acts on.
++  for (int kbi = 0; kbi < 12; ++kbi) {
++    int key = tdeckKeyboardReadReleasedKey();
++    if (key <= 0) break;
++    if (s_remote_mode || _screen_off) continue;
++    handleHwKeyUp(key);
++  }
+   // Focusing a text field (cursor starts blinking — tapped or auto-focused)
+   // counts as activity, exactly like a keypress: it bumps the timer so the auto
+   // backlight lights up and then fades on the same idle window.

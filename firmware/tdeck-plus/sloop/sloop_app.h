@@ -13,8 +13,10 @@ class SloopApp
     static bool isOpen(void);
     static void dismiss(void);
 
-    // Physical keyboard while the page is up (a key press, not a hold).
+    // Physical keyboard while the page is up. A note plays while its key is held
+    // down (a key-up is reported by the raw keyboard protocol).
     static void key(uint32_t key);
+    static void keyUp(uint32_t key);
     // Trackball: left/right pick a parameter, up/down change its value.
     static void steer(int dx, int dy);
 
@@ -53,7 +55,10 @@ class SloopApp
     int heldKey_ = -1;       // note under a finger on the on-screen piano
     bool noteOn_[128] = {};  // lit by a finger on the piano
     bool kbdOn_[128] = {};   // lit by the physical keyboard (a different colour)
-    // Notes from the physical keyboard: one press is one note of kKeyGateMs.
+    // Notes from the physical keyboard, one slot per key held down. Without
+    // key-up reports (an older keyboard controller) a note ends by itself after
+    // kKeyGateMs instead.
     uint8_t kbdNote_[8] = {};
     uint32_t kbdOff_[8] = {};
+    bool kbdReleases_ = false;  // the keyboard reports key-up: hold, do not time out
 };

@@ -33,8 +33,9 @@ and the other eleven SLOOP engines. It plays live notes only.
 - **Physical keyboard** — two rows, like a tracker:
   - `z s x d c v g b h n j m , l . ; /` = C4 up to E5
   - `q 2 w 3 e r 5 t 6 y 7 u i 9 o 0 p` = C5 up to E6
-  - A key press is one note of 700 ms: the firmware hands a page the key going
-    down, not coming up.
+  - A note sounds while its key is held down, and stops when the key comes up.
+  - An older keyboard controller reports no key-up. There a press plays one note
+    of 700 ms instead.
   - Shift with a letter key raises its note one semitone: Shift+Z is C#4.
   - `[` / `]` change the preset, Space releases every note, Backspace or Esc
     closes the app.

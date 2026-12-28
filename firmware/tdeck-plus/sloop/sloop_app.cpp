@@ -35,8 +35,9 @@ constexpr uint32_t kCellSel = 0x2E6B9E;
 constexpr uint32_t kText = 0xC8D2DC;
 constexpr uint32_t kDim = 0x708090;
 
-// Keyboard notes are one press each: the firmware hands a page the key going
-// down, not coming up, so a note from the physical keyboard sounds for this long.
+// Without key-up reports an older keyboard controller sends only the press, so a
+// note from the physical keyboard sounds for this long. A raw controller reports
+// the release and the note ends then.
 constexpr uint32_t kKeyGateMs = 700;
 
 // The piano shows C4 to E6: the whole range of the physical keyboard, so every
@@ -472,19 +473,43 @@ void SloopApp::key(uint32_t k)
     if (note < 0) return;
     app->playNote(note, 100);
     app->kbdOn_[note] = true;  // light the piano key in the keyboard colour
+    // A key going up is reported while the keyboard speaks the raw protocol; then
+    // the note holds until it. Until the first release arrives (and always on an
+    // older controller, which sends only characters) a press is one note of
+    // kKeyGateMs.
+    const uint32_t until = app->kbdReleases_ ? 0x7FFFFFFFu : lv_tick_get() + kKeyGateMs;
     for (int i = 0; i < 8; i++)
     {
         if (app->kbdNote_[i] != note) continue;
-        app->kbdOff_[i] = lv_tick_get() + kKeyGateMs;
+        app->kbdOff_[i] = until;
         return;
     }
     for (int i = 0; i < 8; i++)
     {
         if (app->kbdNote_[i]) continue;
         app->kbdNote_[i] = note;
-        app->kbdOff_[i] = lv_tick_get() + kKeyGateMs;
+        app->kbdOff_[i] = until;
         return;
     }
+}
+
+// The key came up: end its note now, instead of at the end of its gate.
+void SloopApp::keyUp(uint32_t k)
+{
+    if (!s_active) return;
+    SloopApp *app = s_active;
+    const int note = noteForKey(k);
+    if (note < 0) return;
+    app->kbdReleases_ = true;
+    int slot = -1;  // one press of this note ends; two keys may map to one note
+    for (int i = 0; i < 8; i++)
+        if (app->kbdNote_[i] == note) slot = i;
+    if (slot < 0) return;  // its gate already ended it
+    app->kbdNote_[slot] = 0;
+    for (int i = 0; i < 8; i++)
+        if (app->kbdNote_[i] == note) return;  // another key still holds it
+    app->releaseNote(note);
+    app->kbdOn_[note] = false;
 }
 
 void SloopApp::steer(int dx, int dy)
