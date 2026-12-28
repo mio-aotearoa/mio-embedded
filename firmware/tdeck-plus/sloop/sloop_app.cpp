@@ -306,10 +306,13 @@ bool SloopApp::open(void)
     }
 
     y += 30;
-    // The on-screen piano: C4 to E6, the range of the keyboard map.
+    // The on-screen piano: C4 to E6, the range of the keyboard map. y is in the
+    // root's own coordinates, and appPageContentH() is the root's height, so what
+    // is left below the piano is that height minus y.
     piano_ = lv_obj_create(root_);
     lv_obj_remove_style_all(piano_);
-    lv_obj_set_size(piano_, w - 8, appPageContentH() - (y - appPageContentTop()) - 6);
+    const lv_coord_t pianoH = appPageContentH() - y - 4;
+    lv_obj_set_size(piano_, w - 8, pianoH > 40 ? pianoH : 40);
     lv_obj_set_pos(piano_, 4, y);
     lv_obj_add_flag(piano_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(piano_, pianoDrawCb, LV_EVENT_DRAW_MAIN, nullptr);
