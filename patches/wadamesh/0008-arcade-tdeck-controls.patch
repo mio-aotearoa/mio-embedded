@@ -1,5 +1,5 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index 96cfa2e..562692b 100644
+index 96cfa2e..9be31f5 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
 @@ -61360,7 +61360,11 @@ static void updateTrackball(unsigned long now) {
@@ -38,7 +38,7 @@ index 96cfa2e..562692b 100644
        else                SnakeGame::steer(dx, dy);
        if (g_lv.task) g_lv.task->noteUserInput();
      }
-@@ -67330,6 +67348,17 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+@@ -67330,6 +67348,25 @@ if (g_lv.task && g_lv.task->isManualLock()) {
  #if defined(HAS_TDECK_KEYBOARD) || defined(HAS_M9_KEYBOARD)
    // Any key other than the lock key (space) aborts a pending lock countdown.
    if (s_locking_deadline && key != ' ') cancelLockingCountdown();
@@ -50,6 +50,14 @@ index 96cfa2e..562692b 100644
 +  if (Arcade3dApp::isOpen()) {
 +    if (key == 0x0D || key == 0x0A || key == LV_KEY_ENTER) Arcade3dApp::press();
 +    else if (key == 'q' || key == 'Q' || key == 0x08 || key == 27) Arcade3dApp::dismiss();
++    if (g_lv.task) g_lv.task->noteUserInput();
++    return;
++  }
++#endif
++#if WADAMESH_VOXELFLIGHT
++  // Voxel Flight is fullscreen while open: Q, Backspace or Esc exits.
++  if (VoxelFlightApp::isOpen()) {
++    if (key == 'q' || key == 'Q' || key == 0x08 || key == 27) VoxelFlightApp::dismiss();
 +    if (g_lv.task) g_lv.task->noteUserInput();
 +    return;
 +  }

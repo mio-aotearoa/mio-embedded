@@ -61,8 +61,11 @@ bool VoxelFlightApp::open(void)
     cpuBoostAcquire();
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Voxel Flight"));
-    const int want_w = gameCanvasPanelW();
-    const int want_h = gameCanvasPanelH();
+    // Fullscreen, like OutRun: the status bar is hidden while the game runs and
+    // Q / Backspace / Esc exits. A slim top bar let the 320x240 frame meet the
+    // host bar, and the bar was drawn over or missed taps.
+    const int want_w = lv_disp_get_hor_res(nullptr);
+    const int want_h = lv_disp_get_ver_res(nullptr);
 
     if (!voxelHostBegin(want_w, want_h))
     {
@@ -73,7 +76,7 @@ bool VoxelFlightApp::open(void)
     GameCanvas gc{};
     lv_color_t *fb = reinterpret_cast<lv_color_t *>(voxelHostFramebuffer());
     if (!fb || !gameCanvasOpen(&gc, 0x000010, barTitle_, &VoxelFlightApp::dismiss, fb,
-                               voxelHostWidth(), voxelHostHeight()))
+                               voxelHostWidth(), voxelHostHeight(), true))
     {
         if (gc.root) gameCanvasClose(&gc, &VoxelFlightApp::dismiss);
         voxelHostEnd();
@@ -84,8 +87,7 @@ bool VoxelFlightApp::open(void)
     canvas_ = gc.canvas;
 
     gameSteerBind(&steer_, root_, canvas_, &VoxelFlightApp::applySteer, this);
-    gameSteerMakeHint(&steer_, root_, TR("Hold L/R to bank — release = autopilot"), 4500);
-    appToast(TR("Hold L/R to bank — release = autopilot"), 2800);
+    gameSteerMakeHint(&steer_, root_, TR("Hold L/R to bank • Q = exit"), 5000);
 
     lv_obj_invalidate(canvas_);
     timer_ = lv_timer_create(timerCb, 33, this);
