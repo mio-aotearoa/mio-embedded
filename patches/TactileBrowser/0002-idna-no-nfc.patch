@@ -1,0 +1,72 @@
+diff --git a/source/lexbor/unicode/idna.c b/source/lexbor/unicode/idna.c
+index 754f6b2..fd04f86 100644
+--- a/source/lexbor/unicode/idna.c
++++ b/source/lexbor/unicode/idna.c
+@@ -83,13 +83,19 @@ lxb_unicode_idna_init(lxb_unicode_idna_t *idna)
+         return LXB_STATUS_ERROR_OBJECT_IS_NULL;
+     }
+ 
++#if LXB_UNICODE_NO_NFC
++    return LXB_STATUS_OK;
++#else
+     return lxb_unicode_normalizer_init(&idna->normalizer, LXB_UNICODE_NFC);
++#endif
+ }
+ 
+ void
+ lxb_unicode_idna_clean(lxb_unicode_idna_t *idna)
+ {
++#if !LXB_UNICODE_NO_NFC
+     lxb_unicode_normalizer_clean(&idna->normalizer);
++#endif
+ }
+ 
+ lxb_unicode_idna_t *
+@@ -99,7 +105,9 @@ lxb_unicode_idna_destroy(lxb_unicode_idna_t *idna, bool self_destroy)
+         return NULL;
+     }
+ 
++#if !LXB_UNICODE_NO_NFC
+     (void) lxb_unicode_normalizer_destroy(&idna->normalizer, false);
++#endif
+ 
+     if (self_destroy) {
+         return lexbor_free(idna);
+@@ -250,6 +258,9 @@ lxb_unicode_idna_processing_body(lxb_unicode_idna_t *idna, const void *data,
+     context.flags = flags;
+ 
+ 
++#if LXB_UNICODE_NO_NFC
++    status = lxb_unicode_idna_norm_c_cb(buf, buf_p - buf, &context);
++#else
+     need = lxb_unicode_quick_check_cp(&idna->normalizer, buf, buf_p - buf,
+                                       true);
+     if (need) {
+@@ -262,6 +273,7 @@ lxb_unicode_idna_processing_body(lxb_unicode_idna_t *idna, const void *data,
+     else {
+         status = lxb_unicode_idna_norm_c_cb(buf, buf_p - buf, &context);
+     }
++#endif
+ 
+ done:
+ 
+diff --git a/source/lexbor/unicode/idna.h b/source/lexbor/unicode/idna.h
+index 213c0ee..a9a0358 100644
+--- a/source/lexbor/unicode/idna.h
++++ b/source/lexbor/unicode/idna.h
+@@ -16,6 +16,15 @@ extern "C" {
+ 
+ #include "lexbor/unicode/base.h"
+ 
++/* The T-Deck build: host names skip the NFC pass (to_ascii / to_unicode otherwise
++ * link the whole Unicode normalization table, ~690 KB of flash, which nothing
++ * else in this browser uses). An ASCII host name is already NFC, so the result is
++ * the same for it; only a non-ASCII host name skips the fold. A build that wants
++ * it sets this to 0. */
++#ifndef LXB_UNICODE_NO_NFC
++#define LXB_UNICODE_NO_NFC 1
++#endif
++
+ 
+ typedef lxb_status_t
+ (*lxb_unicode_idna_cb_f)(const lxb_codepoint_t *part, size_t len,

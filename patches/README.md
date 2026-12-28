@@ -67,7 +67,10 @@ Do not land pure formatting-only diffs in patches.
   guards: HTTP mutations blocked while AWDL is active, sleep/rotate deferred.
 * **ESP32Drop** — borrow STA for coex.
 * **esp-wifi-hal** / **FoA** — ESP32-S3 support.
-* **TactileBrowser** (Lexbor via `dir`) — encoding tables `const` (DRAM → flash).
+* **TactileBrowser** (Lexbor via `dir`) — `0001` encoding tables `const`
+  (DRAM → flash); `0002` `LXB_UNICODE_NO_NFC`: the URL host converter skips the
+  Unicode NFC pass, so the ~690 KB normalization table is no longer linked
+  (~116 KB less flash). An ASCII host name is already NFC.
 * **TactileBrowserCore** — text style hook; default ink-on-paper colours.
 * **sloop-fm1** — `0001` `FELUCCA_DIGITAL_ONLY`: a build with the DIGITAL engine
   alone (the T-Deck app), so the other eleven engines, the drums, the sequencer
