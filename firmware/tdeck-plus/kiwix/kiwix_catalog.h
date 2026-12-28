@@ -2,8 +2,8 @@
 //
 // Catalogue browsing for the Kiwix mirrors: lists an Apache folder index
 // (download.kiwix.org/zim/ root now redirects to hub) so the Wi-Fi download can
-// offer what is available instead of asking for a URL. ftp.fau.de is tried
-// first, then two other mirrors, because one host can refuse the board's
+// offer what is available instead of asking for a URL. mirrors.dotsrc.org is
+// tried first, then two other mirrors, because one host can refuse the board's
 // connection while another answers.
 #pragma once
 
@@ -41,6 +41,9 @@ struct KiwixCatalogState
 // contiguous internal block for its stack is still available. Safe to call
 // repeatedly; returns false only when no stack could be allocated.
 bool kiwixCatalogWarmup(void);
+// Gives the idle worker's stack back (e.g. before a download needs the RAM).
+// The next kiwixCatalogStart() reserves it again. No-op while a listing runs.
+void kiwixCatalogRelease(void);
 bool kiwixCatalogStart(const char* dir);
 const KiwixCatalogState& kiwixCatalogState(void);
 

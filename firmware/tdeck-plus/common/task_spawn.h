@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Static FreeRTOS tasks with a stack-size ladder (internal RAM first, then
-// PSRAM). Dynamic xTaskCreate fails once LVGL has fragmented the heap; every
+// Static FreeRTOS tasks with a stack-size ladder in internal RAM. Dynamic
+// xTaskCreate fails once LVGL has fragmented the heap; every
 // long-lived worker (http download, Kiwix catalogue, ESP-AI gen) uses this.
 #pragma once
 
@@ -19,7 +19,8 @@ struct StaticTaskMem
 };
 
 // Allocate TCB + stack if missing. `sizesBytes` is tried largest→smallest in
-// internal RAM, then again in PSRAM. Returns false when nothing fits.
+// internal RAM. No PSRAM: FreeRTOS asserts on a stack outside internal RAM.
+// Returns false when nothing fits.
 bool staticTaskAlloc(StaticTaskMem *mem, const uint32_t *sizesBytes, size_t nSizes);
 
 // Create pinned static task. If *handle is already set, returns it unchanged.
@@ -27,3 +28,8 @@ bool staticTaskAlloc(StaticTaskMem *mem, const uint32_t *sizesBytes, size_t nSiz
 TaskHandle_t staticTaskSpawn(TaskHandle_t *handle, StaticTaskMem *mem, TaskFunction_t fn,
                              const char *name, void *arg, UBaseType_t priority, BaseType_t core,
                              const uint32_t *sizesBytes, size_t nSizes, const char *logTag);
+
+// Delete an idle worker and give its stack back to the internal heap, so another
+// worker (or a TLS handshake) can use the memory. Only call it when the task is
+// waiting for work, never while it runs.
+void staticTaskRelease(TaskHandle_t *handle, StaticTaskMem *mem);

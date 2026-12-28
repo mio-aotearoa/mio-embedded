@@ -43,3 +43,7 @@ void httpDownloadClearDone(void);
 void httpDownloadCancel(void);
 
 bool httpDownloadBusy(void);
+
+// Frees the idle worker's stack for another job (e.g. a catalogue fetch). The
+// next httpDownloadStart() reserves it again. No-op while a transfer runs.
+void httpDownloadRelease(void);

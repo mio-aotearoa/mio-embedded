@@ -32,6 +32,21 @@ bool staticTaskAlloc(StaticTaskMem *mem, const uint32_t *sizesBytes, size_t nSiz
     return mem->tcb && mem->stack && mem->stackBytes > 0;
 }
 
+void staticTaskRelease(TaskHandle_t *handle, StaticTaskMem *mem)
+{
+    if (handle && *handle)
+    {
+        vTaskDelete(*handle);
+        *handle = nullptr;
+    }
+    if (!mem) return;
+    if (mem->stack) heap_caps_free(mem->stack);
+    if (mem->tcb) heap_caps_free(mem->tcb);
+    mem->stack = nullptr;
+    mem->tcb = nullptr;
+    mem->stackBytes = 0;
+}
+
 TaskHandle_t staticTaskSpawn(TaskHandle_t *handle, StaticTaskMem *mem, TaskFunction_t fn,
                              const char *name, void *arg, UBaseType_t priority, BaseType_t core,
                              const uint32_t *sizesBytes, size_t nSizes, const char *logTag)

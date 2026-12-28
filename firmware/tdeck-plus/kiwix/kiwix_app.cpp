@@ -380,6 +380,10 @@ void KiwixApp::close(void)
     archive_.close();
     rowEntries_.clear();
     nArchives_ = 0;
+    // Neither worker has anything to do once the page is gone; their stacks
+    // go back to the shared heap for the next app.
+    kiwixCatalogRelease();
+    httpDownloadRelease();
 
     // The article-image overlay lives on lv_layer_top, outside root_, so it
     // would outlive the page if the app is torn down while it is showing.
@@ -843,6 +847,9 @@ void KiwixApp::startDownload(const char* url)
         return;
     }
     SD.mkdir(kDownloadDir);
+    // Listing is done, so the catalogue worker's stack is idle: free it first,
+    // else the download task starts with ~9 KB internal RAM and TLS stalls.
+    kiwixCatalogRelease();
     char dest[192];
     snprintf(dest, sizeof dest, "%s/%s", kDownloadDir, name.c_str());
     if (!httpDownloadStart(url, dest, 0))
@@ -886,6 +893,8 @@ void KiwixApp::downloadTickCb(lv_timer_t* t)
     char err[96];
     snprintf(err, sizeof err, "%s", st.err);
     httpDownloadClearDone();
+    // The transfer is over: hand the worker's internal RAM back to the catalogue.
+    httpDownloadRelease();
 
     if (app->dlTimer_)
     {

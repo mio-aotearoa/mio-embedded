@@ -162,6 +162,12 @@ bool spawnDownloadTask(void)
 
 bool httpDownloadWarmup(void) { return spawnDownloadTask(); }
 
+void httpDownloadRelease(void)
+{
+    if (s_state.running) return;
+    staticTaskRelease(&s_task, &s_mem);
+}
+
 bool httpDownloadStart(const char *url, const char *destPath, uint64_t expectedSize)
 {
     if (s_state.running || !url || !destPath)

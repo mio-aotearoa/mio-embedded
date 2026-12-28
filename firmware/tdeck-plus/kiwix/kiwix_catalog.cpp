@@ -297,6 +297,12 @@ bool spawnCatalogTask(void)
 
 bool kiwixCatalogWarmup(void) { return spawnCatalogTask(); }
 
+void kiwixCatalogRelease(void)
+{
+    if (s_state.running) return;
+    staticTaskRelease(&s_task, &s_mem);
+}
+
 bool kiwixCatalogStart(const char* dir)
 {
     const char* leaf = dir ? dir : "";
