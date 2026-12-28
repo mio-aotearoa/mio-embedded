@@ -1,0 +1,164 @@
+diff --git a/firmware/src/core.h b/firmware/src/core.h
+index e6b875c..cd4c21f 100644
+--- a/firmware/src/core.h
++++ b/firmware/src/core.h
+@@ -17,6 +17,13 @@ enum { V_POLY, V_MONO, V_LEGATO, V_UNISON };   /* P_VOICE */
+ #ifndef FELUCCA_SLICE
+ #define FELUCCA_SLICE 0          /* the SLICE engine (eng_slice.c): kept in the tree, not built by default */
+ #endif
++#ifndef FELUCCA_DIGITAL_ONLY
++#define FELUCCA_DIGITAL_ONLY 0   /* 1: a small host that builds the DIGITAL engine alone (the T-Deck app): the
++                                  * other eleven engines, their arena and the sample ROM stay out of the image */
++#endif
++#if FELUCCA_DIGITAL_ONLY
++#define ENGI_DIGITAL 1u          /* (the engines' numbers: engines.c ENGINES[] order; DIGITAL is ANALOG + 1) */
++#endif
+ /* SLOOP 2.4: FM6 (eng_fm6.c) is engine 9 in every build; SLICE, when built, comes last (10). Projects and user
+  * presets store the engine index as a byte, and no shipped SLOOP was built with SLICE, so its number is stored
+  * nowhere: FM6 may take 9 and SLICE moves up (engines.c ENGINES[], params.c N_ENGNAME follow this order) */
+diff --git a/firmware/src/engines.c b/firmware/src/engines.c
+index 23b9840..8808eb4 100644
+--- a/firmware/src/engines.c
++++ b/firmware/src/engines.c
+@@ -2,6 +2,20 @@
+  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
+ /* Engine table: order = PRESETS browsing order (and the engine numbers of the editor protocol). */
+ #include "dsp.c"
++#if FELUCCA_DIGITAL_ONLY
++/* A host that plays one engine needs no arena and no engine switch: the engines
++ * and the sample ROM the FM-1 carries are left out (core.h FELUCCA_DIGITAL_ONLY). */
++#include "eng_digital.c"
++static int16_t preset_trim(uint32_t e, uint32_t pi);
++#include "preset_trim.h"
++static int16_t preset_trim(uint32_t e, uint32_t pi)
++{
++    return e < PT_ENGINES && pi < PT_MAX ? PRESET_TRIM[e][pi] : 0;
++}
++/* The DIGITAL slot keeps its number (ENGI_DIGITAL): the factory sounds' level trims and the stored presets
++ * are indexed by it. The other slots are empty and never chosen. */
++static const engine_t *const ENGINES[NENGINES] = {[ENGI_DIGITAL] = &ENG_DIGITAL};
++#else
+ /* SLOOP 2.5: the big per-part state of GRAIN, FM6 and PHYS shares one arena per synth part (a part plays one
+  * engine at a time: on a switch the old engine fades out, its voices end, then the new one starts, voice.c
+  * engine_block). The first engine to ask for it after another one gets it cleared, as at power-on. */
+@@ -107,3 +121,4 @@ static int16_t preset_trim(uint32_t e, uint32_t pi)
+ {
+     return e < PT_ENGINES && pi < PT_MAX ? PRESET_TRIM[e][pi] : 0;
+ }
++#endif  /* !FELUCCA_DIGITAL_ONLY */
+diff --git a/firmware/src/params.c b/firmware/src/params.c
+index 6e26146..b64958a 100644
+--- a/firmware/src/params.c
++++ b/firmware/src/params.c
+@@ -206,7 +206,9 @@ static const param_desc_t GP[G_COUNT] = {
+     [G_FXFADE] = PD("FADE", F_INT, 0, 15, 0),     /* 2.7.2: the punch-in FX fade (FX layer SELECT), 0 off .. 15 (punch.c) */
+ };
+ 
+-static const param_desc_t DRUM_KIT_DESC = PE("KIT", DRUM_KIT_NAMES, 0);
++#if !FELUCCA_DIGITAL_ONLY
++static const param_desc_t DRUM_KIT_DESC = PE("KIT", DRUM_KIT_NAMES, 0);   /* (drums.c: not in a DIGITAL_ONLY build) */
++#endif
+ /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
+  * LPF, the swept ones RATE DEPTH FDBK; OFF TP's own */
+ #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}
+@@ -230,7 +232,9 @@ static const param_desc_t ESYNC_DESC[3] = {   /* ATK DEC REL with ENV SYNC on: t
+ 
+ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
+ {
++#if !FELUCCA_DIGITAL_ONLY
+     if(is_drum(t) && id==P_E0) return &DRUM_KIT_DESC;
++#endif
+     if (id >= P_IA && id <= P_IC)                     /* the INSERT's values as its TYPE names them */
+         return ins_desc(t->p[P_ITYPE], id - P_IA);
+     if (t->p[P_ESYNC] && (id == P_ATK || id == P_DEC || id == P_REL))   /* ENV SYNC: note values */
+diff --git a/firmware/src/voice.c b/firmware/src/voice.c
+index 530ce2f..20fc867 100644
+--- a/firmware/src/voice.c
++++ b/firmware/src/voice.c
+@@ -13,7 +13,9 @@
+  * voices only start when there is room. The drum track has its own voices (drums.c). */
+ static uint32_t vage;                                   /* voice ages: one clock for every part */
+ /* engines that play recorded material (a position, not a phase): no phases kept or spread */
+-#if FELUCCA_SLICE
++#if FELUCCA_DIGITAL_ONLY
++static int eng_sampled(const engine_t *e) { (void)e; return 0; }   /* no SAMPLE: nothing plays a position */
++#elif FELUCCA_SLICE
+ static int eng_sampled(const engine_t *e) { return e == &ENG_SAMPLE || e == &ENG_SLICE; }
+ #else
+ static int eng_sampled(const engine_t *e) { return e == &ENG_SAMPLE; }
+@@ -68,7 +70,11 @@ static void track_lfo_tick(track_t *t)
+ /* voices the engine may use (POLY and UNISON): its cap, else all of them */
+ static uint32_t trk_nvoice(const track_t *t)
+ {
++#if FELUCCA_DIGITAL_ONLY
++    uint32_t c = ENGINES[t->engine]->poly;
++#else
+     uint32_t c = ENGINES[t->engine] == &ENG_PHYS ? phys_poly(t) : ENGINES[t->engine]->poly;   /* (PHYS: by MODEL) */
++#endif
+     return c && c < NPOLY ? c : NPOLY;
+ }
+ 
+@@ -328,6 +334,12 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
+         v->ph[0] = ph0;                                 /* (resetting them clicks) */
+         v->ph[1] = ph1;
+         v->ph[2] = ph2;
++#if FELUCCA_DIGITAL_ONLY
++        v->s[5] = s5;
++        v->s[6] = s6;
++        v->s[7] = s7;                                   /* op 4 phase; the modulator envelope restarts */
++        (void)e;
++#else
+         if (e == &ENG_ANALOG) {
+             v->s[0] = s0;
+             v->s[1] = s1;
+@@ -353,6 +365,7 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
+             v->s[6] = s6;
+             v->s[7] = s7;
+         }
++#endif  /* FELUCCA_DIGITAL_ONLY */
+     }
+ }
+ 
+@@ -363,6 +376,10 @@ static void unison_spread(track_t *t, voice_t *v, uint32_t r)
+     const engine_t *e = ENGINES[t->engine];
+     /* (after Clipper 1.2) each engine moves all its oscillators (and reseeds its noise): ph[0] alone left the others in
+      * phase (ANALOG's osc 2, TRIO's 2 and 3, DIGITAL's and FM6's operators, the subs, SAMPLE's start...) */
++    (void)e;
++#if FELUCCA_DIGITAL_ONLY
++    digital_spread(t, v, r);
++#else
+     if (e == &ENG_ANALOG)
+         analog_spread(t, v, r);
+     else if (e == &ENG_DIGITAL)
+@@ -385,6 +402,7 @@ static void unison_spread(track_t *t, voice_t *v, uint32_t r)
+ #endif
+     else
+         v->ph[0] += r;
++#endif  /* FELUCCA_DIGITAL_ONLY */
+ }
+ 
+ /* MONO / LEGATO / UNISON: one note on one voice (eight for UNISON, or the
+@@ -461,9 +479,11 @@ static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
+     vis_hit |= (uint8_t)(1u << ((uint32_t)(t - trk) & 3u));
+     vis_note[(uint32_t)(t - trk) & 3u] = (uint8_t)note;
+     if (is_drum(t)) {                                   /* the drum track: GM drums (drums.c) */
++#if !FELUCCA_DIGITAL_ONLY
+         if (note == 35u || note == 36u)
+             vis_kick_hit = 1;
+         drum_on(note, vel);
++#endif
+         return;
+     }
+     if ((uint32_t)(t - trk) < NPART && note < 128u)
+@@ -665,9 +685,11 @@ static void engine_block(track_t *t)
+             v->stage = 0;
+             v->env = v->env_out = 0;
+         }
++#if !FELUCCA_DIGITAL_ONLY
+         if (t->xf_on && t->eng_req == ENGI_FM6 && ((fm6_pend >> ((uint32_t)(t - trk) % NPART)) & 1u))
+             return;                                     /* (2.6) FM6: the new notes wait for the preset's patch
+                                                          * (eng_fm6.c fm6_poll, main loop): not a note of the old */
++#endif
+         t->engine = t->eng_req % NENGINES;
+         t->xf_on = 0;
+         t->pold = 0;

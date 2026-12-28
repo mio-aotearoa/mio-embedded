@@ -31,9 +31,11 @@ echo "==> wadamesh rev: $rev (flake.lock)"
 echo "==> step: apply the app series"
 # wadamesh carries the app hooks; TactileBrowser makes Lexbor's encoding
 # tables const so the browser's HTML/CSS engine fits in flash, not DRAM;
-# esp32-ai adds the LLM_DEQ_ROW hook the ESP-AI app's SD-backed weights need.
+# esp32-ai adds the LLM_DEQ_ROW hook the ESP-AI app's SD-backed weights need;
+# sloop-fm1 builds the DIGITAL engine alone, without its other engines or the
+# sample ROM (the T-Deck app plays one engine).
 ./scripts/patches.sh apply wadamesh TactileBrowser TactileBrowserCore \
-  esp32-ai esp32s3-arcade-3d voxel-flight RuView
+  esp32-ai esp32s3-arcade-3d voxel-flight RuView sloop-fm1
 
 # Duktape ships raw sources only: build its amalgamation (build/duktape/).
 echo "==> step: duktape amalgamation"

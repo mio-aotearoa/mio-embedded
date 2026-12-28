@@ -2,9 +2,10 @@
 //
 // SLOOP's DIGITAL engine on the T-Deck Plus: a C door to the FM synthesis code
 // that SLOOP (M-VAVE FM-1) runs, pinned in flake.lock and synced to
-// third_party/sloop-fm1. The DSP is SLOOP's own: eng_digital.c (four operators,
-// eight algorithms) and dsp.c (sine, fixed point). This file adds only the host
-// side: eight voices, SLOOP's envelope, and note handling.
+// third_party/sloop-fm1. The code is SLOOP's own: eng_digital.c and dsp.c (the
+// four operators, eight algorithms, the fixed-point helpers), voice.c (voice
+// allocation, envelope, LFO, the per-block render) and params.c (parameter
+// names, ranges, defaults). sloop_engine.c only wires them up.
 //
 // Not here: the sequencer, drums, the effect busses and the other engines. The
 // app plays live notes only.

@@ -300,7 +300,7 @@
               cd "$root"
               ./scripts/sync-third-party.sh --from "${thirdParty}"
               ./scripts/patches.sh apply wadamesh RuView TactileBrowser TactileBrowserCore \
-                esp32-ai esp32s3-arcade-3d voxel-flight
+                esp32-ai esp32s3-arcade-3d voxel-flight sloop-fm1
               ./scripts/duktape.sh
               # The SLOOP app compiles the FM-1's DSP from third_party/sloop-fm1;
               # its sine and envelope tables are a generated header.

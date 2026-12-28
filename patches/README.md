@@ -69,6 +69,9 @@ Do not land pure formatting-only diffs in patches.
 * **esp-wifi-hal** / **FoA** — ESP32-S3 support.
 * **TactileBrowser** (Lexbor via `dir`) — encoding tables `const` (DRAM → flash).
 * **TactileBrowserCore** — text style hook; default ink-on-paper colours.
+* **sloop-fm1** — `0001` `FELUCCA_DIGITAL_ONLY`: a build with the DIGITAL engine
+  alone (the T-Deck app), so the other eleven engines, the drums, the sequencer
+  and the 283 KB sample ROM are not compiled in.
 * **esp32-ai** — `LLM_DEQ_ROW` for SD-backed weights.
 * **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
   `theme_defaults.cpp`); the ZT706S default UI colours.

@@ -5,9 +5,20 @@
 // SLOOP is a firmware for the M-VAVE FM-1 (JieLi AC79). Its synth code is plain
 // fixed-point C and expects a host to supply the hardware: preview.c does that
 // for a browser and tests/hostsim.c for the host test suite. This is the same
-// kind of host for the T-Deck Plus: it includes SLOOP's core types, its shared
-// DSP (dsp.c: sine, interpolation, tables) and the FM engine (eng_digital.c),
-// then runs its own envelope and voice handling.
+// kind of host for the T-Deck Plus, and it takes the same sources:
+//
+//   core.h      the synth's types (tracks, voices, engines, parameters)
+//   engine.c    the engine table, and with FELUCCA_DIGITAL_ONLY the DIGITAL
+//               engine alone (the other eleven stay out of the image)
+//   params.c    the parameter table (names, ranges, defaults) and the presets'
+//               extra values
+//   voice.c     voice allocation, the ADSR, the LFO and track_render()
+//   libc.c      SLOOP's memset / memcpy and its random generator
+//
+// So the notes play on SLOOP's own voice budget, envelope, glide, MONO / LEGATO
+// / UNISON modes and per-block render, not on a copy of them. What is left here
+// is the wiring: the part's start-up values, a preset load (as ui.c does it),
+// and the output stage.
 //
 // Mixed with SLOOP's own sources it must stay C, and it must not be built with
 // exceptions or RTTI. The tables it needs are generated at build time by
@@ -16,119 +27,105 @@
 
 #include <string.h>
 
-#include "felucca_tables.h"  // generated: SINE, ENV_LIN, ENV_EXP, pitch_inc, CTL, FS
-#include "core.h"            // third_party/sloop-fm1/firmware/src: track_t, voice_t, vmod_t, params
-#include "dsp.c"             // SLOOP's DSP helpers (mulq16, sine_i, amp_at, ...)
-#include "eng_digital.c"     // SLOOP's DIGITAL engine (digital_note_on, digital_render, DIGITAL_PRESETS)
+// A small build: one engine, one part, no drums, no sequencer, no sample ROM.
+#define FELUCCA_DIGITAL_ONLY 1
 
-// SLOOP's parameter ids, mapped from the app's flat list.
-static const int16_t k_param_id[SLOOP_P_COUNT] = {
-    P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_ATK, P_DEC, P_SUS, P_REL,
-};
+#include "felucca_tables.h"  // generated: SINE, ENV_LIN, ENV_EXP, pitch_inc, LEVEL_Q12, CTL, FS
+#define memset felucca_memset
+#define memcpy felucca_memcpy
+#define memcmp felucca_memcmp
+#include "libc.c"  // SLOOP's own memory and random helpers (rng: the LFO's noise)
+#undef memset
+#undef memcpy
+#undef memcmp
+#include "core.h"    // third_party/sloop-fm1/firmware/src: track_t, voice_t, vmod_t, parameters
+#include "engines.c"  // dsp.c, eng_digital.c, ENGINES[], preset_trim()
+#include "params.c"   // TP[], GP[], preset_extras()
+#include "voice.c"    // trk_note_on, trk_note_off, trk_all_off, track_render
 
-// The engine takes its part from trk[0] (core.h holds the four SLOOP parts).
+// The whole app plays one part: SLOOP's first.
 static track_t *part(void) { return &trk[0]; }
 
-// ---------------------------------------------------------------- envelope ---
-// SLOOP's ADSR, as voice.c env_tick: ATK is a linear step (ENV_LIN), DEC and REL
-// are one-pole curves (ENV_EXP), all once per 32-frame block. ENV SYNC (times in
-// note values of a tempo) is not here: the app has no sequencer and no tempo.
-static int32_t env_tick(voice_t *v, const int16_t *p)
-{
-    const int32_t sus = (int32_t)p[P_SUS] << 17;  // Q24
-    switch (v->stage) {
-    case 1:
-        v->env += (int32_t)ENV_LIN[p[P_ATK] & 127];
-        if (v->env >= (1 << 24)) {
-            v->env = 1 << 24;
-            v->stage = 2;
-        }
-        break;
-    case 2:
-        v->env += mulq16(sus - v->env, ENV_EXP[p[P_DEC] & 127]);
-        break;
-    case 3:
-        v->env -= mulq16(v->env, ENV_EXP[p[P_REL] & 127]);
-        if (v->env < (1 << 12)) {
-            v->env = 0;
-            v->stage = 0;
-            v->active = 0;
-        }
-        break;
-    default:
-        v->env = 0;
-        break;
-    }
-    return v->env >> 9;  // Q15
-}
-
 // ------------------------------------------------------------------- setup ---
+// As SLOOP's own hosts start a part: the parameter defaults, then the engine.
 void sloop_engine_init(void)
 {
     track_t *t = part();
+    int i;
     memset(t, 0, sizeof *t);
-    t->p[P_VOICE] = V_POLY;
-    t->p[P_LEVEL] = 90;
+    for (i = 0; i < P_COUNT; i++) t->p[i] = TP[i].def;
+    for (i = 0; i < G_COUNT; i++) song.g[i] = GP[i].def;
+    song.g[G_SYNC] = 0;  // no sequencer: the tempo is the FM-1's own, never a clock in
+    song.master_q12 = 2048;  // SLOOP's start-up MASTER (main.c), so the level matches the FM-1's
+    t->eng_req = t->engine = ENGI_DIGITAL;
     sloop_engine_load_preset(0);
 }
 
-int sloop_engine_preset_count(void) { return (int)ENG_DIGITAL.npresets; }
+int sloop_engine_preset_count(void) { return (int)ENGINES[ENGI_DIGITAL]->npresets; }
 
 const char *sloop_engine_preset_name(int index)
 {
     const int n = sloop_engine_preset_count();
     if (n <= 0) return "";
     if (index < 0) index = 0;
-    return ENG_DIGITAL.presets[index % n].name;
+    return ENGINES[ENGI_DIGITAL]->presets[index % n].name;
 }
 
-// As SLOOP's ui.c apply_preset_to: the engine's eight values, then the envelope,
-// the filter amount and the voice mode. Sends, arpeggiator and the sequence are
-// not used here, and a new sound releases what is sounding so nothing hangs
-// with the old parameters.
+// As SLOOP's ui.c apply_preset_to: the sound's values to their defaults, then
+// the preset's eight engine values, its envelope, its level trim, its voice mode
+// and its extra values (glide, pitch and LFO modulation). Sends, arpeggiator and
+// the sequence are not used here: the app plays live notes only.
 void sloop_engine_load_preset(int index)
 {
-    const int n = sloop_engine_preset_count();
+    const engine_t *e = ENGINES[ENGI_DIGITAL];
     track_t *t = part();
     const preset_t *pr;
     int i;
-    if (n <= 0) return;
+    if (!e->npresets) return;
     if (index < 0) index = 0;
-    pr = &ENG_DIGITAL.presets[index % n];
+    index %= (int)e->npresets;
+    pr = &e->presets[index];
 
-    sloop_engine_all_off();
+    trk_all_off(t);
+    for (i = 0; i < P_E0; i++) t->p[i] = TP[i].def;
     for (i = 0; i < 8; i++) t->p[P_E0 + i] = (int16_t)pr->e[i];
     t->p[P_ATK] = pr->env[0];
     t->p[P_DEC] = pr->env[1];
     t->p[P_SUS] = pr->env[2];
     t->p[P_REL] = pr->env[3];
     t->p[P_ED_FLT] = pr->fenv;
-    t->p[P_VOICE] = V_POLY;  // mono presets still play poly here: no note stack
+    t->p[P_ED_FX] = preset_trim(ENGI_DIGITAL, (uint32_t)index);  // the factory sounds' level match
+    t->p[P_VOICE] = pr->mono ? V_LEGATO : V_POLY;                // a mono sound keeps the legato feel
+    preset_extras(t->p, pr);                                     // glide, pitch / LFO modulation, voice mode
+    t->preset = (uint8_t)index;
 }
 
 // -------------------------------------------------------------- parameters ---
-// The engine's own eight edit descriptors go up to P_E6; the envelope is a
-// track parameter on the FM-1 (EDIT 2), so its names live here.
-static const char *const k_env_label[4] = {"ATK", "DEC", "SUS", "REL"};
-
+// The engine's own edit descriptors name P_E0..P_E7; the envelope is a parameter
+// of the part on the FM-1 (EDIT 2), and params.c names it too.
 const char *sloop_engine_param_label(int id)
 {
     if (id < 0 || id >= SLOOP_P_COUNT) return "?";
-    if (id >= SLOOP_P_ATK) return k_env_label[id - SLOOP_P_ATK];
-    return ENG_DIGITAL.edit[id].label;
+    if (id >= SLOOP_P_ATK) return TP[P_ATK + (id - SLOOP_P_ATK)].label;
+    return ENGINES[ENGI_DIGITAL]->edit[id].label;
 }
 
 int sloop_engine_param_max(int id)
 {
     if (id < 0 || id >= SLOOP_P_COUNT) return 0;
-    if (id >= SLOOP_P_ATK) return 127;  // every envelope time is 0..127 on the FM-1
-    return ENG_DIGITAL.edit[id].max;
+    if (id >= SLOOP_P_ATK) return TP[P_ATK + (id - SLOOP_P_ATK)].max;
+    return ENGINES[ENGI_DIGITAL]->edit[id].max;
+}
+
+static int param_id(int id)
+{
+    return id >= SLOOP_P_ATK ? P_ATK + (id - SLOOP_P_ATK) : P_E0 + id;
 }
 
 int sloop_engine_param(int id)
 {
     if (id < 0 || id >= SLOOP_P_COUNT) return 0;
-    return part()->p[k_param_id[id]];
+    return part()->p[param_id(id)];
 }
 
 void sloop_engine_set_param(int id, int value)
@@ -136,7 +133,7 @@ void sloop_engine_set_param(int id, int value)
     if (id < 0 || id >= SLOOP_P_COUNT) return;
     if (value < 0) value = 0;
     if (value > sloop_engine_param_max(id)) value = sloop_engine_param_max(id);
-    part()->p[k_param_id[id]] = (int16_t)value;
+    part()->p[param_id(id)] = (int16_t)value;
 }
 
 // ------------------------------------------------------------------ voices ---
@@ -149,71 +146,24 @@ int sloop_engine_active_voices(void)
     return n;
 }
 
-// A free voice, else the quietest one (SLOOP's own choice of a victim, without
-// its shared budget across parts: this host has one part).
-static voice_t *voice_take(int note)
-{
-    track_t *t = part();
-    int i;
-    voice_t *best = &t->v[0];
-    for (i = 0; i < NVOICE; i++) {
-        if (!t->v[i].active) return &t->v[i];
-        if (t->v[i].note == note) return &t->v[i];  // the same key again: retrigger
-        if (t->v[i].env < best->env) best = &t->v[i];
-    }
-    return best;
-}
-
 void sloop_engine_note_on(int note, int velocity)
 {
-    track_t *t = part();
-    voice_t *v;
     if (note < 0 || note > 127) return;
     if (velocity <= 0) {
         sloop_engine_note_off(note);
         return;
     }
     if (velocity > 127) velocity = 127;
-    v = voice_take(note);
-    v->note = (uint8_t)note;
-    v->vel = (uint8_t)velocity;
-    v->gate = 1;
-    v->active = 1;
-    v->stage = 1;
-    v->env = 0;
-    v->env_out = 0;
-    v->pitch16 = v->pitch_cur = note * 16;  // 1/16 semitone, as SLOOP stores it
-    v->pitch_frac = 0;
-    v->fine = 0;
-    v->penv = 0;
-    v->gstep = 0;
-    digital_note_on(t, v);
+    trk_note_on(part(), (uint32_t)note, (uint32_t)velocity);
 }
 
 void sloop_engine_note_off(int note)
 {
-    track_t *t = part();
-    int i;
-    for (i = 0; i < NVOICE; i++) {
-        voice_t *v = &t->v[i];
-        if (!v->active || !v->gate || v->note != note) continue;
-        v->gate = 0;
-        v->stage = 3;
-    }
+    if (note < 0 || note > 127) return;
+    trk_note_off(part(), (uint32_t)note);
 }
 
-void sloop_engine_all_off(void)
-{
-    track_t *t = part();
-    int i;
-    for (i = 0; i < NVOICE; i++) {
-        t->v[i].gate = 0;
-        t->v[i].stage = 3;
-        t->v[i].env = 0;
-        t->v[i].env_out = 0;
-        t->v[i].active = 0;
-    }
-}
+void sloop_engine_all_off(void) { trk_all_off(part()); }
 
 // -------------------------------------------------------------- DC blocker ---
 // SLOOP's output stage (fx.c dc_block, ~2 Hz) always has one: feedback FM and a
@@ -231,40 +181,23 @@ static inline int32_t dc_block(int32_t x)
 }
 
 // ------------------------------------------------------------------ render ---
-// One block: SLOOP's per-voice control step (envelope, pitch, amplitude ramp)
-// then the engine's DSP.
+// One block: SLOOP's track_render (voices, envelopes, LFO, its own engine) into
+// a 32-bit block, then SLOOP's gain law: fx.c mix_part's part LEVEL (plus the
+// sound's trim) in Q12, then the MASTER, its DC blocker and its soft clipper.
+// SLOOP's limiter (lim_block) stays out: it needs the stereo mix.
 void sloop_engine_render(int16_t *out, int frames)
 {
     track_t *t = part();
-    const int16_t *p = t->p;
     int32_t block[SLOOP_BLOCK];
+    const int32_t master = (int32_t)song.master_q12;
     int done = 0;
 
     while (done < frames) {
+        const int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] ? clamp(t->p[P_LEVEL] + t->p[P_ED_FX], 1, 127) : 0];
         int i;
-        memset(block, 0, sizeof block);
-        for (i = 0; i < NVOICE; i++) {
-            voice_t *v = &t->v[i];
-            vmod_t m;
-            int32_t env;
-            if (!v->active) continue;
-            env = env_tick(v, p);
-            if (!v->active) continue;
-            memset(&m, 0, sizeof m);
-            m.pitch16 = clamp(v->pitch16, 0, 2047);
-            m.inc = pitch_inc((uint32_t)m.pitch16);
-            m.envq15 = env;
-            m.shape = 64 << 8;                       // SLOOP's default SHAPE: nothing to tilt
-            m.amp1 = mulq15(env, v->vel * 258);      // as voice.c: velocity scales the envelope
-            m.amp0 = v->env_out;
-            v->env_out = m.amp1;
-            digital_render(t, v, block, SLOOP_BLOCK, &m);
-        }
+        track_render(t, block, SLOOP_BLOCK);
         for (i = 0; i < SLOOP_BLOCK; i++) {
-            // Headroom for the voices, then SLOOP's own soft clipper (fx.c uses
-            // it on the master the same way) instead of a hard clamp, which
-            // would add DC when many notes sound at once.
-            int32_t s = softclip(dc_block(block[i]) >> 1);
+            int32_t s = softclip(dc_block(MULQ12R(MULQ12R(block[i], lvl, 2), master, 2)));
             if (s > 32767) s = 32767;
             if (s < -32768) s = -32768;
             out[done + i] = (int16_t)s;

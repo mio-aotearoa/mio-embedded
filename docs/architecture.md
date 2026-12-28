@@ -77,10 +77,14 @@ nothing with the ESP32 targets. `firmware/sloop-fm1/build.sh` is the thin
 wrapper; local changes, if any, go in `patches/sloop-fm1/`.
 
 SLOOP's DIGITAL FM engine also runs on the T-Deck Plus as a Drawer app: the app
-there is a host (`firmware/tdeck-plus/sloop/`) that compiles the engine's own C
-from `third_party/sloop-fm1/firmware/src` and plays it through
-`common/speaker_i2s`. No SLOOP code is copied; the tables are generated from
-SLOOP's `tools/gen_tables.py` at build time.
+there is a host (`firmware/tdeck-plus/sloop/`) that compiles SLOOP's own C from
+`third_party/sloop-fm1/firmware/src` — `engines.c` (the engine table and the
+DIGITAL engine), `params.c` (parameter names, ranges, defaults, preset values)
+and `voice.c` (voice allocation, envelope, LFO, `track_render`) — and plays it
+through `common/speaker_i2s`. No SLOOP code is copied; the tables are generated
+from SLOOP's `tools/gen_tables.py` at build time. `patches/sloop-fm1/` adds a
+`FELUCCA_DIGITAL_ONLY` build: the other eleven engines, the drums and the
+283 KB sample ROM stay out of the image.
 
 ## Build
 
