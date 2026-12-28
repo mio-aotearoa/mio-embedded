@@ -1,0 +1,50 @@
+diff --git a/src/helpers/esp32/TouchPrefsSchema.h b/src/helpers/esp32/TouchPrefsSchema.h
+index a0c2e6c..e8cbdd4 100644
+--- a/src/helpers/esp32/TouchPrefsSchema.h
++++ b/src/helpers/esp32/TouchPrefsSchema.h
+@@ -11,7 +11,7 @@ namespace TouchPrefsSchema {
+ // v75 appends wifi_off_batt after spell_check; the fork's previous v74 field
+ // and upstream's v74 spell_check share a version, so this pin must be distinct.
+ static constexpr uint16_t MAGIC = 0x5743;   // 'WC' (WadaCfg)
+-static constexpr uint8_t CURRENT_VERSION = 75;   // v49: fem_lna default flip on the V4-R8; v50: map tile z/x/y line off by default (no new fields); v51: console_mode (boot into the text console; new trailing field, default OFF); v52: console_monitor (show incoming messages in the console, default ON); v54: boot_wifi_time + boot_wifi_open (cold-boot saved-Wi-Fi time sync, #383; both OFF); v55: loud_alerts (resonant-pitch chime, #388; OFF); v56: theme_mode (Night/Day, with high-contrast variants, #296/#544; default Night); v57: gps_fuzz_m (displace the advertised position, #399; 0 = off); v58: Attaky notification blink enable + room/DM color indexes (#423); v59: telem_loc_exact (answer position requests from chosen contacts with the REAL fix instead of the advert displacement; 0 = keep it displaced); v60: home_key_keeps_drawer (#491; default OFF); v61: ble_kbd_* (Bluetooth serves a keyboard instead of the phone app, its layout and the paired keyboard; default phone app); v62: ble_kbd_back (a second key that acts as Back; 0 = only Esc); v63: V4-R8 ui_scale reset before exposing font-only presets (#536); v64: report_ping + report_done_n (beta test reports: the opt-in install count and the tag this device already reported on; both default 0); v65: ThinkNode M9 ui_scale reset before exposing font-only presets, the same one-time correction v63 made for the V4-R8 (no new field); v66: condense_nav (landscape nav rail + icon-only Home launchers, #592; default OFF); v67: T-Pager keyboard navigation (#591): kbd_nav ON and its own key bindings, a one-time reset on that board only (no new field); v68: Attaky Orientation setting: ui_rotation reset once to its landscape default, on that board only (no new field); v69: T-Deck trackball mode: tb_nav holds 0 cursor / 1 D-pad nav / 2 scroll, and scroll is the T-Deck default (a one-time flip of cursor installs; no new field); v70: T-Deck ui_scale reset before exposing the font-only text sizes, as v63/v65 did for the V4-R8 and M9 (no new field); v71: Wio Tracker L2 and CrowPanel P4 10.1 Orientation setting: ui_rotation reset once to their landscape default, on those boards only (no new field); v72: ct_purge_on + ct_purge_days (remove contacts not heard from in N days, favourites kept, #719; OFF, 30 days); v73: chats_unread_only (the Chats "U" (unread only) chip, #824; OFF); v74: spell_check (English spell suggestions above the composer; default ON)
++static constexpr uint8_t CURRENT_VERSION = 76;   // v49: fem_lna default flip on the V4-R8; v50: map tile z/x/y line off by default (no new fields); v51: console_mode (boot into the text console; new trailing field, default OFF); v52: console_monitor (show incoming messages in the console, default ON); v54: boot_wifi_time + boot_wifi_open (cold-boot saved-Wi-Fi time sync, #383; both OFF); v55: loud_alerts (resonant-pitch chime, #388; OFF); v56: theme_mode (Night/Day, with high-contrast variants, #296/#544; default Night); v57: gps_fuzz_m (displace the advertised position, #399; 0 = off); v58: Attaky notification blink enable + room/DM color indexes (#423); v59: telem_loc_exact (answer position requests from chosen contacts with the REAL fix instead of the advert displacement; 0 = keep it displaced); v60: home_key_keeps_drawer (#491; default OFF); v61: ble_kbd_* (Bluetooth serves a keyboard instead of the phone app, its layout and the paired keyboard; default phone app); v62: ble_kbd_back (a second key that acts as Back; 0 = only Esc); v63: V4-R8 ui_scale reset before exposing font-only presets (#536); v64: report_ping + report_done_n (beta test reports: the opt-in install count and the tag this device already reported on; both default 0); v65: ThinkNode M9 ui_scale reset before exposing font-only presets, the same one-time correction v63 made for the V4-R8 (no new field); v66: condense_nav (landscape nav rail + icon-only Home launchers, #592; default OFF); v67: T-Pager keyboard navigation (#591): kbd_nav ON and its own key bindings, a one-time reset on that board only (no new field); v68: Attaky Orientation setting: ui_rotation reset once to its landscape default, on that board only (no new field); v69: T-Deck trackball mode: tb_nav holds 0 cursor / 1 D-pad nav / 2 scroll, and scroll is the T-Deck default (a one-time flip of cursor installs; no new field); v70: T-Deck ui_scale reset before exposing the font-only text sizes, as v63/v65 did for the V4-R8 and M9 (no new field); v71: Wio Tracker L2 and CrowPanel P4 10.1 Orientation setting: ui_rotation reset once to their landscape default, on those boards only (no new field); v72: ct_purge_on + ct_purge_days (remove contacts not heard from in N days, favourites kept, #719; OFF, 30 days); v73: chats_unread_only (the Chats "U" (unread only) chip, #824; OFF); v74: spell_check (English spell suggestions above the composer; default ON); v75: wifi_off_batt (Wi-Fi off while unplugged); v76: Battery saver ON by default, a one-time flip of existing installs (no new field)
+ static constexpr uint8_t BROKEN_MID_INSERT_VERSION = 44;
+ 
+ // Persisted byte layout. New fields must be appended at the end: older blobs
+diff --git a/src/helpers/esp32/TouchPrefsStore.cpp b/src/helpers/esp32/TouchPrefsStore.cpp
+index 2639888..65850e8 100644
+--- a/src/helpers/esp32/TouchPrefsStore.cpp
++++ b/src/helpers/esp32/TouchPrefsStore.cpp
+@@ -209,7 +209,7 @@ static void cfgSetDefaults(TouchCfg& c) {
+   c.retry_echo        = 0;      // OFF: auto-retry is opt-in (toggle in Radio & Mesh)
+   c.app_hide          = (1u << 12);  // APPHIDE_MQTT: the MQTT bridge starts hidden (experimental + privacy)
+   memset(c.lang_file, 0, sizeof c.lang_file);   // no file language: built-in ui_lang column
+-  c.sleep_idle        = 0;      // default: idle light-sleep OFF
++  c.sleep_idle        = 1;      // default ON (v76): idle light-sleep and the other saver cuts; Settings can turn it off
+ #if defined(TLORA_PAGER)
+   { const char* d = "mchas"; for (int i = 0; i < 5; i++) c.nav_keys[i] = (uint8_t)d[i]; }  // Pager tab mnemonics M/C/H/A/S (#591)
+ #else
+@@ -308,6 +308,10 @@ static void cfgLoadOrMigrate() {
+ #endif
+         // v50: map tile z/x/y overlay line OFF by default (one-time flip; the Map-options toggle persists afterwards).
+         if (stored_version < 50) s_cfg.map_show_tilexyz = 0;
++        // v76: Battery saver (sleep_idle) ON by default, so an unplugged device parks the
++        // CPU while the screen is off. One-time flip of existing installs; the Settings
++        // toggle persists afterwards, and external power still blocks the idle park.
++        if (stored_version < 76) s_cfg.sleep_idle = 1;
+         // v69: the trackball gains a scroll mode and it is the T-Deck's default. Installs on
+         // the old default (the cursor, 0) move to it once; the D-pad choice (1) is kept, and
+         // the cursor stays one tap away in Settings.
+diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
+index be1d090..8d6505e 100644
+--- a/src/ui-touch/UITask.cpp
++++ b/src/ui-touch/UITask.cpp
+@@ -25514,7 +25514,7 @@ static void buildBatteryPage() {
+   {
+     lv_obj_t* c = setCard("Power");
+     const char* reason = tsBlockReason();
+-    setSwitchRow(c, "Battery saver", reason ? reason : "Experimental. Slows the processor while the screen is off (Bluetooth and Wi-Fi keep "
++    setSwitchRow(c, "Battery saver", reason ? reason : "On by default. Slows the processor while the screen is off (Bluetooth and Wi-Fi keep "
+                  "working), lets the GPS rest between position checks and keeps a moving background still.",
+ #if defined(ESP32)
+                  touchPrefsGetSleepIdle(),
