@@ -23,6 +23,8 @@
 
 #include "duktape.h"
 
+#include "psram_alloc.h"
+
 namespace
 {
 constexpr size_t kWriteCap = 4096;
@@ -45,8 +47,16 @@ bool scriptBudgetExpired(void *udata)
     return budget->expired;
 }
 
-char s_write[kWriteCap];
+// document.write() output for the current block: 4 KB, in PSRAM (the page's DOM
+// is there too), allocated when a page first writes.
+char *s_write = nullptr;
 size_t s_writeLen = 0;
+
+char *writeBuf(void)
+{
+    if (!s_write) s_write = (char *)psramPreferAlloc(kWriteCap);
+    return s_write;
+}
 char s_log[kMsgCap] = "";
 char s_error[kMsgCap] = "";
 
@@ -67,7 +77,7 @@ duk_ret_t jsDocumentWrite(duk_context *ctx)
     {
         duk_size_t len = 0;
         const char *s = duk_safe_to_lstring(ctx, i, &len);
-        append(s_write, kWriteCap, &s_writeLen, s, len);
+        append(writeBuf(), kWriteCap, &s_writeLen, s, len);
     }
     return 0;
 }
@@ -205,7 +215,7 @@ char *browserJsApplyScripts(const char *html, size_t len, size_t *outLenOut)
                 memcpy(src, html + openEnd + 1, bodyLen);
                 src[bodyLen] = 0;
                 s_writeLen = 0;
-                s_write[0] = 0;
+                if (s_write) s_write[0] = 0;
                 if (duk_peval_lstring(ctx, src, bodyLen) != 0 && s_error[0] == 0)
                 {
                     const char *msg = duk_safe_to_string(ctx, -1);
@@ -215,7 +225,7 @@ char *browserJsApplyScripts(const char *html, size_t len, size_t *outLenOut)
                 }
                 free(src);
                 duk_set_top(ctx, 0);
-                append(out, outCap, &outLen, s_write, s_writeLen);
+                if (s_write) append(out, outCap, &outLen, s_write, s_writeLen);
             }
         }
 

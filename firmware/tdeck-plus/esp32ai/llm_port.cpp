@@ -47,7 +47,6 @@ struct SdQtMeta
     bool valid;
 };
 
-static Model s_model;
 static Scratch s_scratch;
 static BpeTokenizer s_bpe;
 static File s_file;
@@ -86,6 +85,21 @@ static void *sramAlloc(size_t n)
     if (p) s_sram_used += n;
     return p;
 }
+
+// The model's state (8.6 KB of pointer and size fields) is cold next to the
+// weights, so it lives in PSRAM and not in the internal RAM the scratch buffers
+// need. Allocated on first use; esp32aiEnsureLoaded checks s_model_mem.
+static Model *s_model_mem = nullptr;
+static Model &s_model_ref()
+{
+    if (!s_model_mem)
+    {
+        s_model_mem = (Model *)psAlloc(sizeof(Model));
+        if (s_model_mem) memset(s_model_mem, 0, sizeof(Model));
+    }
+    return *s_model_mem;
+}
+#define s_model s_model_ref()
 
 static void mvWorkerMain(void *)
 {
@@ -354,7 +368,7 @@ static void freeModelWeights()
         freep(s_model.ple_gate[l].w8);
         freep(s_model.ple_proj[l].w8);
     }
-    memset(&s_model, 0, sizeof s_model);
+    if (s_model_mem) memset(s_model_mem, 0, sizeof *s_model_mem);  // (nothing loaded: never allocated)
     s_tok_meta = {};
     s_ple_meta = {};
 }
@@ -716,10 +730,15 @@ bool esp32aiEnsureLoaded(char *err, size_t errCap)
         setErr(err, errCap, "model files missing or incomplete");
         return false;
     }
-    memset(&s_model, 0, sizeof s_model);
-    memset(&s_scratch, 0, sizeof s_scratch);
     s_psram_used = 0;
     s_sram_used = 0;
+    memset(&s_model, 0, sizeof s_model);  // (the first use allocates the state in PSRAM)
+    if (!s_model_mem)
+    {
+        setErr(err, errCap, "PSRAM model state");
+        return false;
+    }
+    memset(&s_scratch, 0, sizeof s_scratch);
     s_tok_meta = {};
     s_ple_meta = {};
 

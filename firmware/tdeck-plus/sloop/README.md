@@ -66,7 +66,8 @@ shows them) and then the four envelope times ATK, DEC, SUS, REL.
 ## Limits
 
 - Eight voices, one part, one engine at a time. SLOOP has three parts and a drum
-  track on a faster CPU.
+  track on a faster CPU. The build keeps one track only, so the part state takes
+  2 KB of RAM, not 8.6 KB.
 - Mono output to the internal speaker, 44.1 kHz. No headphone path.
 - The speaker is shared with the notification chimes: while the app is open, a
   chime that comes in cannot start its own I2S session.

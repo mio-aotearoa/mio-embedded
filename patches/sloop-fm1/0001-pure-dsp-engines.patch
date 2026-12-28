@@ -1,19 +1,29 @@
 diff --git a/firmware/src/core.h b/firmware/src/core.h
-index e6b875c..d5bdac8 100644
+index e6b875c..fad4eb0 100644
 --- a/firmware/src/core.h
 +++ b/firmware/src/core.h
-@@ -17,6 +17,11 @@ enum { V_POLY, V_MONO, V_LEGATO, V_UNISON };   /* P_VOICE */
- #ifndef FELUCCA_SLICE
- #define FELUCCA_SLICE 0          /* the SLICE engine (eng_slice.c): kept in the tree, not built by default */
- #endif
+@@ -8,9 +8,21 @@
+ #include <stdint.h>
+ #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
+ #define NPOLY 8
 +#ifndef FELUCCA_SUBSET
 +#define FELUCCA_SUBSET 0         /* 1: a small host that builds the pure-DSP engines (ANALOG, DIGITAL, PHASE,
 +                                  * LOFI, VOICE, TRIO, NOISE; the T-Deck app): the sample engines, the shared
 +                                  * arena (DRAWBAR, FM6, PHYS), the drums, the sequencer and the sample ROM stay out */
 +#endif
- /* SLOOP 2.4: FM6 (eng_fm6.c) is engine 9 in every build; SLICE, when built, comes last (10). Projects and user
-  * presets store the engine index as a byte, and no shipped SLOOP was built with SLICE, so its number is stored
-  * nowhere: FM6 may take 9 and SLICE moves up (engines.c ENGINES[], params.c N_ENGNAME follow this order) */
++#if FELUCCA_SUBSET
++/* one track: a subset host plays one part, and the drum track is not built */
++#define NPART 1
++#define NTRK 1
++#define TRK_DRUM NTRK            /* (one past the last track: no track is the drum) */
++#else
+ #define NPART 3                  /* synth parts: tracks 1..3 */
+ #define NTRK 4                   /* + the drum track */
+ #define TRK_DRUM 3
++#endif
+ enum { V_POLY, V_MONO, V_LEGATO, V_UNISON };   /* P_VOICE */
+ #define NSTEP 64
+ #define HALF_FRAMES 256          /* I2S half buffer: 5.8 ms at 44.1 kHz */
 diff --git a/firmware/src/engines.c b/firmware/src/engines.c
 index 23b9840..54e4077 100644
 --- a/firmware/src/engines.c

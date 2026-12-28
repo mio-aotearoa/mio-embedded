@@ -83,9 +83,9 @@ seven engines), `params.c` (parameter names, ranges, defaults, preset values)
 and `voice.c` (voice allocation, envelope, LFO, `track_render`) — and plays it
 through `common/speaker_i2s`. No SLOOP code is copied; the tables are generated
 from SLOOP's `tools/gen_tables.py` at build time. `patches/sloop-fm1/` adds a
-`FELUCCA_SUBSET` build: ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO and NOISE,
-while the sample engines, the shared-arena engines, the drums and the 283 KB
-sample ROM stay out of the image.
+`FELUCCA_SUBSET` build: ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO and NOISE on
+one track, while the sample engines, the shared-arena engines, the drums and
+the 283 KB sample ROM stay out of the image.
 
 ## Build
 

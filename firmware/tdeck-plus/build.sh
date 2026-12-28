@@ -33,8 +33,8 @@ echo "==> step: apply the app series"
 # tables const so the browser's HTML/CSS engine fits in flash, not DRAM;
 # esp32-ai adds the LLM_DEQ_ROW hook the ESP-AI app's SD-backed weights need;
 # sloop-fm1 builds the pure-DSP engines alone (analog, digital FM, phase
-# distortion, lofi, formant voice, trio, noise), without the sample engines, the
-# shared-arena engines, the drums or the sample ROM.
+# distortion, lofi, formant voice, trio, noise) on one track, without the sample
+# engines, the shared-arena engines, the drums or the sample ROM.
 ./scripts/patches.sh apply wadamesh TactileBrowser TactileBrowserCore \
   esp32-ai esp32s3-arcade-3d voxel-flight RuView sloop-fm1
 

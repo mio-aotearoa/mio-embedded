@@ -73,9 +73,10 @@ Do not land pure formatting-only diffs in patches.
   (~116 KB less flash). An ASCII host name is already NFC.
 * **TactileBrowserCore** — text style hook; default ink-on-paper colours.
 * **sloop-fm1** — `0001` `FELUCCA_SUBSET`: a build with the pure-DSP engines
-  (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE) for the T-Deck app, so the
-  sample engines, the shared-arena engines, the drums, the sequencer and the
-  283 KB sample ROM are not compiled in.
+  (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE) and one track for the
+  T-Deck app, so the sample engines, the shared-arena engines, the drums, the
+  sequencer and the 283 KB sample ROM are not compiled in (the track array
+  drops from four tracks to one: 6.4 KB less RAM).
 * **esp32-ai** — `LLM_DEQ_ROW` for SD-backed weights.
 * **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
   `theme_defaults.cpp`); the ZT706S default UI colours.

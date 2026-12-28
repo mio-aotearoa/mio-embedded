@@ -28,8 +28,8 @@
 
 #include <string.h>
 
-// A small build: the pure-DSP engines, one part, no drums, no sequencer, no
-// sample ROM and no shared engine arena.
+// A small build: the pure-DSP engines, one part (SLOOP's track array holds that
+// one, not four), no drums, no sequencer, no sample ROM and no shared arena.
 #define FELUCCA_SUBSET 1
 
 #include "felucca_tables.h"  // generated: SINE, ENV_LIN, ENV_EXP, pitch_inc, LEVEL_Q12, CTL, FS
