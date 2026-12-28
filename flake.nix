@@ -302,6 +302,10 @@
               ./scripts/patches.sh apply wadamesh RuView TactileBrowser TactileBrowserCore \
                 esp32-ai esp32s3-arcade-3d voxel-flight
               ./scripts/duktape.sh
+              # The SLOOP app compiles the FM-1's DSP from third_party/sloop-fm1;
+              # its sine and envelope tables are a generated header.
+              mkdir -p build/sloop
+              python3 third_party/sloop-fm1/tools/gen_tables.py build/sloop/felucca_tables.h
 
               export PLATFORMIO_CORE_DIR="''${PLATFORMIO_CORE_DIR:-$root/.platformio}"
               export PLATFORMIO_SETTING_ENABLE_TELEMETRY=false

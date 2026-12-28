@@ -39,6 +39,15 @@ echo "==> step: apply the app series"
 echo "==> step: duktape amalgamation"
 ./scripts/duktape.sh
 
+# The SLOOP app compiles the FM-1's DSP from third_party/sloop-fm1, whose sine,
+# envelope and SVF tables are generated headers (SLOOP's own tools/gen_tables.py).
+echo "==> step: SLOOP tables"
+mkdir -p build/sloop
+if [ ! -f build/sloop/felucca_tables.h ] ||
+   [ build/sloop/felucca_tables.h -ot third_party/sloop-fm1/tools/gen_tables.py ]; then
+    python3 third_party/sloop-fm1/tools/gen_tables.py build/sloop/felucca_tables.h
+fi
+
 # One core dir for both build paths (script and `nix run .#firmware`), so the
 # espressif32 platform and lib_deps are downloaded only once. Force an absolute
 # path: a broken nix mkShell once exported the literal string '$PWD/.platformio'.

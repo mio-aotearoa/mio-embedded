@@ -17,10 +17,11 @@ PlatformIO env by `patches/wadamesh/`.
 | RuView | `ruview/` | on-device CSI sensing (presence, breathing, heart rate, fall) via `components/ruview_sense` |
 | OutRun | `arcade3d/` | fullscreen host + TFT shim; Enter selects, Q exits; engine from flake.lock |
 | Voxel Flight | `voxel_flight/` | host; engine from flake.lock |
+| SLOOP | `sloop/` | the FM-1's DIGITAL FM engine (sloop-fm1) as a playable synth; engine from flake.lock |
 
 Shared under `common/`: `http_fetch`, `http_download`, `sd_atomic`,
 `task_spawn`, `psram_alloc`, `game_steer`, `game_canvas`, `url_util`,
-`tls_roots`, `app_toast`, `cpu_boost`. IME under `ime/`: Japanese (romaji→kana→SKK) and
+`tls_roots`, `app_toast`, `cpu_boost`, `speaker_i2s`. IME under `ime/`: Japanese (romaji→kana→SKK) and
 Chinese (libgooglepinyin); dictionaries + `cjk14.bin` on `/ime/` (see
 `docs/cjk-rendering.md`, `scripts/ime-assets.sh`).
 

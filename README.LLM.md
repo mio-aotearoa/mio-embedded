@@ -6,7 +6,7 @@ into the tree.
 
 | Firmware | Hardware | What runs |
 |---|---|---|
-| [`firmware/tdeck-plus`](firmware/tdeck-plus) | LilyGO T-Deck Plus | wadamesh-tak + drawer apps (Kiwix, ESP-AI, Browser, LocalSend, Download, Elements, RuView, OutRun, Voxel Flight) |
+| [`firmware/tdeck-plus`](firmware/tdeck-plus) | LilyGO T-Deck Plus | wadamesh-tak + drawer apps (Kiwix, ESP-AI, Browser, LocalSend, Download, Elements, RuView, OutRun, Voxel Flight, SLOOP) |
 | [`firmware/reterminal-e1002`](firmware/reterminal-e1002) | Seeed reTerminal E1002 | photoframe + AirDrop (`switch` / `coex`) and FoA open concurrent radio |
 | [`firmware/zt706s`](firmware/zt706s) | ZT706S scopemeter (STM32H7B0) | OpenOSC oscilloscope, multimeter and signal generator |
 | [`firmware/sloop-fm1`](firmware/sloop-fm1) | M-VAVE FM-1 groovebox (JieLi AC79) | SLOOP groovebox firmware |
