@@ -25,7 +25,7 @@ parameters.
 | The engines, DSP, algorithms, factory presets, sine and envelope tables | SLOOP, `third_party/sloop-fm1/firmware/src` (`engines.c`, `eng_*.c`, `dsp.c`), pinned in `flake.lock` |
 | Voice allocation, envelope, LFO, glide, MONO / LEGATO / UNISON, the per-block render | SLOOP's own `voice.c` (`track_render`) |
 | Parameter names, ranges, defaults, the presets' extra values | SLOOP's own `params.c` (`TP`, `GP`, `preset_extras`) |
-| Start-up values, engine switch, preset load, note calls, output stage | `sloop_engine.c` |
+| Start-up values, engine switch, preset load, note calls, output stage | `sloop_engine.c` (the fade between two sounds is SLOOP's `voice.c` `sound_change` / `engine_block`) |
 | Page, controls, on-screen piano | `sloop_app.cpp` |
 | Speaker | `common/speaker_i2s` (MAX98357A on GPIO 7 / 5 / 6) |
 

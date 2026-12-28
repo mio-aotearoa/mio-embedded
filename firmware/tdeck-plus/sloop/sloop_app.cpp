@@ -554,6 +554,11 @@ void SloopApp::key(uint32_t k)
         app->kbdOff_[i] = until;
         return;
     }
+    // Nine keys held at once: end the first press, so no note of it is left on.
+    app->releaseNote(app->kbdNote_[0]);
+    app->kbdOn_[app->kbdNote_[0]] = false;
+    app->kbdNote_[0] = note;
+    app->kbdOff_[0] = until;
 }
 
 // The key came up: end its note now, instead of at the end of its gate.

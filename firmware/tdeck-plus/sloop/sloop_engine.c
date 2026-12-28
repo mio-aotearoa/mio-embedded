@@ -8,7 +8,7 @@
 // kind of host for the T-Deck Plus, and it takes the same sources:
 //
 //   core.h      the synth's types (tracks, voices, engines, parameters)
-//   engine.c    the engine table, and with FELUCCA_SUBSET the pure-DSP engines
+//   engines.c   the engine table, and with FELUCCA_SUBSET the pure-DSP engines
 //               alone (analog, digital FM, phase distortion, lofi, formant voice,
 //               trio, noise; the sample and arena engines stay out of the image)
 //   params.c    the parameter table (names, ranges, defaults) and the presets'
@@ -98,12 +98,28 @@ static void rebuild_params(void)
     for (k = 0; k < 4; k++) s_param[s_paramCount++] = (uint8_t)(P_ATK + k);  // ATK DEC SUS REL are consecutive
 }
 
+// -------------------------------------------------------------- DC blocker ---
+// SLOOP's output stage (fx.c dc_block, ~2 Hz) always has one: feedback FM and a
+// hard-shaped operator make an asymmetric wave, so the mix carries DC. Same
+// leaky integrator, with its rounding error fed back.
+static int32_t s_dc, s_dce;
+
+static inline int32_t dc_block(int32_t x)
+{
+    const int32_t e = (x << 6) - s_dc + s_dce;
+    const int32_t d = e >> 12;
+    s_dce = e - (d << 12);
+    s_dc += d;
+    return x - ((s_dc + 32) >> 6);
+}
+
 // ------------------------------------------------------------------- setup ---
 // As SLOOP's own hosts start a part: the parameter defaults, then the engine.
 void sloop_engine_init(void)
 {
     track_t *t = part();
     int i;
+    s_dc = s_dce = 0;  // a fresh output stage, as after a power-on
     memset(t, 0, sizeof *t);
     for (i = 0; i < P_COUNT; i++) t->p[i] = TP[i].def;
     for (i = 0; i < G_COUNT; i++) song.g[i] = GP[i].def;
@@ -133,8 +149,8 @@ void sloop_engine_select(int index)
     if (index < 0 || index >= kEngineCount) return;
     s_engine = index;
     e = ENGINES[slot()];
-    trk_all_off(t);
-    t->eng_req = t->engine = (uint8_t)kEngineSlots[index];
+    sound_change(t);  // the sound as it is fades out with its own values (voice.c engine_block)
+    t->eng_req = (uint8_t)kEngineSlots[index];  // engine_block switches after the fade
     for (k = 0; k < 8; k++) t->p[P_E0 + k] = e->edit[k].def;
     rebuild_params();
     sloop_engine_load_preset(0);
@@ -186,7 +202,9 @@ void sloop_engine_load_preset(int index)
     index %= (int)e->npresets;
     pr = &e->presets[index];
 
-    trk_all_off(t);
+    // As apply_preset_to: what sounds now keeps its values for the fade, so no
+    // note is cut in the middle (the voices fade out, then the new sound runs).
+    sound_change(t);
     for (i = 0; i < P_E0; i++) t->p[i] = TP[i].def;
     for (i = 0; i < 8; i++) t->p[P_E0 + i] = (int16_t)pr->e[i];
     t->p[P_ATK] = pr->env[0];
@@ -244,9 +262,10 @@ int sloop_engine_param_count(void) { return s_paramCount; }
 
 void sloop_engine_set_param(int index, int value)
 {
+    const int max = index >= 0 && index < s_paramCount ? sloop_engine_param_max_at(s_engine, index) : 0;
     if (index < 0 || index >= s_paramCount) return;
     if (value < 0) value = 0;
-    if (value > sloop_engine_param_max_at(s_engine, index)) value = sloop_engine_param_max_at(s_engine, index);
+    if (value > max) value = max;
     part()->p[s_param[index]] = (int16_t)value;
 }
 
@@ -279,26 +298,15 @@ void sloop_engine_note_off(int note)
 
 void sloop_engine_all_off(void) { trk_all_off(part()); }
 
-// -------------------------------------------------------------- DC blocker ---
-// SLOOP's output stage (fx.c dc_block, ~2 Hz) always has one: feedback FM and a
-// hard-shaped operator make an asymmetric wave, so the mix carries DC. Same
-// leaky integrator, with its rounding error fed back.
-static int32_t s_dc, s_dce;
-
-static inline int32_t dc_block(int32_t x)
-{
-    const int32_t e = (x << 6) - s_dc + s_dce;
-    const int32_t d = e >> 12;
-    s_dce = e - (d << 12);
-    s_dc += d;
-    return x - ((s_dc + 32) >> 6);
-}
-
 // ------------------------------------------------------------------ render ---
 // One block: SLOOP's track_render (voices, envelopes, LFO, the engine) into a
 // 32-bit block, then SLOOP's gain law: fx.c mix_part's part LEVEL (plus the
 // sound's trim) in Q12, then the MASTER, its DC blocker and its soft clipper.
 // SLOOP's limiter (lim_block) stays out: it needs the stereo mix.
+// The sound set aside while the old one fades (fx.c mix_part keeps its own copy
+// for the same reason: the fade renders the part with the values it had).
+static int16_t s_saved[P_COUNT];
+
 void sloop_engine_render(int16_t *out, int frames)
 {
     track_t *t = part();
@@ -306,10 +314,20 @@ void sloop_engine_render(int16_t *out, int frames)
     const int32_t master = (int32_t)song.master_q12;
     int done = 0;
 
+    if (frames < SLOOP_BLOCK) return;
+    frames -= frames % SLOOP_BLOCK;  // whole control blocks only
     while (done < frames) {
-        const int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] ? clamp(t->p[P_LEVEL] + t->p[P_ED_FX], 1, 127) : 0];
-        int i;
+        int lvl, i;
+        int fade;
+        engine_block(t);  // an engine or preset change: fade, then switch (seq.c calls it once a block too)
+        fade = t->pold && t->xf_on && t->xf;
+        if (fade) {
+            memcpy(s_saved, t->p, sizeof s_saved);
+            memcpy(t->p, t->p_old, sizeof s_saved);
+        }
+        lvl = LEVEL_Q12[t->p[P_LEVEL] ? clamp(t->p[P_LEVEL] + t->p[P_ED_FX], 1, 127) : 0];
         track_render(t, block, SLOOP_BLOCK);
+        if (fade) memcpy(t->p, s_saved, sizeof s_saved);
         for (i = 0; i < SLOOP_BLOCK; i++) {
             int32_t s = softclip(dc_block(MULQ12R(MULQ12R(block[i], lvl, 2), master, 2)));
             if (s > 32767) s = 32767;
