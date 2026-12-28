@@ -1,2 +1,2 @@
-# The T-Deck app builds one engine: DIGITAL, no drums, no sample ROM.
-0001-digital-only-build.patch
+# The T-Deck app builds SLOOP's pure-DSP engines (no drums, no sample ROM).
+0001-pure-dsp-engines.patch

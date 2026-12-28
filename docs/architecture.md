@@ -31,7 +31,7 @@ integration is `patches/wadamesh/` only (no fork of UI/radio logic).
 | Elements | NeoCalculator `ChemDatabase.h` grid |
 | RuView | ESP32-S3 CSI edge sensing via `components/ruview_sense` + RuView flake input; T-Deck app and E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engines (flake.lock) + AppPage hosts; 1:1 RGB565, no stretch |
-| SLOOP | `sloop-fm1` DIGITAL FM engine (flake.lock) + AppPage host; `speaker_i2s` to the MAX98357A |
+| SLOOP | `sloop-fm1` pure-DSP engines (flake.lock) + AppPage host; `speaker_i2s` to the MAX98357A |
 
 Shared under `firmware/tdeck-plus/common/`: `http_fetch` (HTTPS+redirects),
 `http_download` + `sd_atomic` (`.part` then rename), `task_spawn` (static
@@ -76,15 +76,16 @@ Base firmware is upstream `isod89/sloop-fm1` (flake input `sloop-fm1`, synced to
 nothing with the ESP32 targets. `firmware/sloop-fm1/build.sh` is the thin
 wrapper; local changes, if any, go in `patches/sloop-fm1/`.
 
-SLOOP's DIGITAL FM engine also runs on the T-Deck Plus as a Drawer app: the app
+SLOOP's pure-DSP engines also run on the T-Deck Plus as a Drawer app: the app
 there is a host (`firmware/tdeck-plus/sloop/`) that compiles SLOOP's own C from
 `third_party/sloop-fm1/firmware/src` — `engines.c` (the engine table and the
-DIGITAL engine), `params.c` (parameter names, ranges, defaults, preset values)
+seven engines), `params.c` (parameter names, ranges, defaults, preset values)
 and `voice.c` (voice allocation, envelope, LFO, `track_render`) — and plays it
 through `common/speaker_i2s`. No SLOOP code is copied; the tables are generated
 from SLOOP's `tools/gen_tables.py` at build time. `patches/sloop-fm1/` adds a
-`FELUCCA_DIGITAL_ONLY` build: the other eleven engines, the drums and the
-283 KB sample ROM stay out of the image.
+`FELUCCA_SUBSET` build: ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO and NOISE,
+while the sample engines, the shared-arena engines, the drums and the 283 KB
+sample ROM stay out of the image.
 
 ## Build
 

@@ -55,7 +55,7 @@ When adding or changing firmware apps:
 | Elements | NeoCalculator `ChemDatabase.h` |
 | RuView | ESP32-S3 CSI edge sensing (`components/ruview_sense`, RuView flake input); T-Deck drawer app + E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
-| SLOOP app (T-Deck) | FM-1 DIGITAL engine, `voice.c` and `params.c` compiled from the `sloop-fm1` flake input (`FELUCCA_DIGITAL_ONLY`, `patches/sloop-fm1/`); `common/speaker_i2s` |
+| SLOOP app (T-Deck) | FM-1 pure-DSP engines (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE), `voice.c` and `params.c` compiled from the `sloop-fm1` flake input (`FELUCCA_SUBSET`, `patches/sloop-fm1/`); `common/speaker_i2s` |
 | ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/` |
 | SLOOP (FM-1) | `sloop-fm1` flake input (`third_party/sloop-fm1`); thin wrapper in `firmware/sloop-fm1/`; JieLi toolchain + 3 AC79 SDK files fetched to `.toolchains/fm1/` |
 

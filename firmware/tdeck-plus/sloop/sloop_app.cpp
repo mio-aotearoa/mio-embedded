@@ -2,12 +2,14 @@
 //
 // SLOOP as a T-Deck Plus app.
 //
-// The sound is SLOOP's: the DIGITAL engine from the FM-1 firmware pinned in
-// flake.lock (four operators, eight algorithms, its factory presets), run by
-// firmware/tdeck-plus/sloop/sloop_engine.c and sent to the MAX98357A speaker
-// through common/speaker_i2s. What this app adds is a play surface: eleven
-// parameters on the page, the physical keyboard as a two-octave note map, and
-// an on-screen piano that holds a note for as long as a finger stays on it.
+// The sound is SLOOP's: seven of the FM-1 firmware's pure-DSP engines pinned in
+// flake.lock (analog subtractive, digital four-operator FM, phase distortion,
+// lofi, formant voice, trio and noise), each with its own factory presets, run
+// by firmware/tdeck-plus/sloop/sloop_engine.c and sent to the MAX98357A speaker
+// through common/speaker_i2s. What this app adds is a play surface: the chosen
+// engine's parameters on the page, an engine and preset picker, the physical
+// keyboard as a two-octave note map, and an on-screen piano that holds a note
+// for as long as a finger stays on it.
 //
 // The engine lives in the audio task alone; the UI posts events to it, so no
 // parameter write ever lands in the middle of a block.
@@ -46,12 +48,17 @@ constexpr int kPianoBase = 60;    // C4, the lowest note of the keyboard map
 constexpr int kPianoSemis = 29;   // C4 to E6
 constexpr int kPianoWhites = 17;  // white keys in that range (see semiOfWhite)
 
+// The page shows at most twelve parameters: eight engine descriptors plus the
+// four envelope times.
+constexpr int kMaxParams = 12;
+constexpr int kParamCols = 4;
+
 // Colours of a lit key: a finger on the piano is blue, the keyboard is amber.
 constexpr uint32_t kWhiteIdle = 0xE8EDF2, kWhiteTouch = 0x54B4E8, kWhiteKbd = 0xF0B040;
 constexpr uint32_t kBlackIdle = 0x14191F, kBlackTouch = 0x2E6B9E, kBlackKbd = 0xA05A10;
 
 // Event ring from the UI to the audio task.
-enum : uint8_t { EV_NOTE_ON, EV_NOTE_OFF, EV_ALL_OFF, EV_PRESET, EV_PARAM };
+enum : uint8_t { EV_NOTE_ON, EV_NOTE_OFF, EV_ALL_OFF, EV_PRESET, EV_PARAM, EV_ENGINE };
 struct Event
 {
     uint8_t type;
@@ -87,11 +94,6 @@ bool take(Event *out)
     s_tail = (uint8_t)((t + 1) % kRing);
     return true;
 }
-
-// Parameter list, in the order the page shows it.
-constexpr int kParams[] = {SLOOP_P_ALG, SLOOP_P_R2,  SLOOP_P_R3, SLOOP_P_R4, SLOOP_P_IDX, SLOOP_P_MDEC,
-                           SLOOP_P_FB,  SLOOP_P_ATK, SLOOP_P_DEC, SLOOP_P_SUS, SLOOP_P_REL};
-constexpr int kParamCount = (int)(sizeof kParams / sizeof kParams[0]);
 
 // The physical keyboard: two rows, like a tracker. Each entry is a note above
 // C4 for the lower row and C5 for the upper one.
@@ -139,6 +141,24 @@ int noteForKey(uint32_t key)
     for (const KeyNote &k : kKeys)
         if (k.key == c) return 60 + k.semitone + sharp;
     return -1;
+}
+
+// A small square button with a one-character label, at x, y.
+lv_obj_t *smallButton(lv_obj_t *parent, const char *text, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h,
+                      lv_event_cb_t cb, void *user)
+{
+    lv_obj_t *btn = lv_btn_create(parent);
+    lv_obj_set_size(btn, w, h);
+    lv_obj_set_pos(btn, x, y);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(kCell), LV_PART_MAIN);
+    lv_obj_set_style_radius(btn, 3, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(btn, 0, LV_PART_MAIN);
+    lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user);
+    lv_obj_t *l = lv_label_create(btn);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_14, LV_PART_MAIN);
+    lv_obj_center(l);
+    return btn;
 }
 }  // namespace
 
@@ -189,6 +209,7 @@ void SloopApp::audioTask(void *arg)
             case EV_ALL_OFF: sloop_engine_all_off(); break;
             case EV_PRESET: sloop_engine_load_preset(e.a); break;
             case EV_PARAM: sloop_engine_set_param(e.a, e.b); break;
+            case EV_ENGINE: sloop_engine_select(e.a); break;
             default: break;
             }
         }
@@ -207,7 +228,8 @@ bool SloopApp::open(void)
 {
     sloop_engine_init();
     sloop_engine_load_preset(preset_);
-    for (int i = 0; i < kParamCount; i++) values_[i] = sloop_engine_param(kParams[i]);
+    engine_ = sloop_engine_current();
+    loadViewValues();
 
     s_head = s_tail = 0;
     s_stop = false;
@@ -235,26 +257,47 @@ bool SloopApp::open(void)
     appPageBeginSlim(title, &SloopApp::dismiss);
 
     const lv_coord_t w = lv_disp_get_hor_res(nullptr);
-    lv_coord_t y = appPageBarCover() + 4;
+    lv_coord_t y = appPageBarCover() + 2;
 
+    // Engine and preset pickers on one 18-px row, then the voices in use:
+    // [<] ENGINE [>]  [<] PRESET [>]  n voices.
+    smallButton(root_, "<", 4, y, 18, 16,
+                [](lv_event_t *) { if (s_active) s_active->stepEngine(-1); }, nullptr);
+    engineLabel_ = lv_label_create(root_);
+    lv_obj_set_pos(engineLabel_, 26, y + 2);
+    lv_obj_set_width(engineLabel_, 60);
+    lv_label_set_long_mode(engineLabel_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_font(engineLabel_, &lv_font_montserrat_12, LV_PART_MAIN);
+    lv_obj_set_style_text_color(engineLabel_, lv_color_hex(kText), LV_PART_MAIN);
+    smallButton(root_, ">", 90, y, 18, 16,
+                [](lv_event_t *) { if (s_active) s_active->stepEngine(1); }, nullptr);
+
+    smallButton(root_, "<", 112, y, 18, 16,
+                [](lv_event_t *) { if (s_active) s_active->stepPreset(-1); }, nullptr);
     presetLabel_ = lv_label_create(root_);
-    lv_obj_set_pos(presetLabel_, 6, y);
-    lv_obj_set_style_text_font(presetLabel_, &lv_font_montserrat_14, LV_PART_MAIN);
-    lv_obj_set_style_text_color(presetLabel_, lv_color_hex(kText), LV_PART_MAIN);
+    lv_obj_set_pos(presetLabel_, 134, y + 2);
+    lv_obj_set_width(presetLabel_, 96);
+    lv_label_set_long_mode(presetLabel_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_font(presetLabel_, &lv_font_montserrat_12, LV_PART_MAIN);
+    lv_obj_set_style_text_color(presetLabel_, lv_color_hex(kDim), LV_PART_MAIN);
+    smallButton(root_, ">", w - 22, y, 18, 16,
+                [](lv_event_t *) { if (s_active) s_active->stepPreset(1); }, nullptr);
 
     voicesLabel_ = lv_label_create(root_);
-    lv_obj_set_pos(voicesLabel_, w - 74, y);
+    lv_obj_set_pos(voicesLabel_, 236, y + 2);
+    lv_obj_set_width(voicesLabel_, 58);
+    lv_label_set_long_mode(voicesLabel_, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(voicesLabel_, &lv_font_montserrat_12, LV_PART_MAIN);
     lv_obj_set_style_text_color(voicesLabel_, lv_color_hex(kDim), LV_PART_MAIN);
 
-    y += 20;
-    // Eleven parameters: three rows of four cells.
-    const lv_coord_t cellW = (w - 12) / 4;
+    y += 22;
+    // Up to twelve parameters: three rows of four cells.
+    const lv_coord_t cellW = (w - 12) / kParamCols;
     const lv_coord_t cellH = 19;
-    for (int i = 0; i < kParamCount; i++)
+    for (int i = 0; i < kMaxParams; i++)
     {
-        const int col = i % 4;
-        const int row = i / 4;
+        const int col = i % kParamCols;
+        const int row = i / kParamCols;
         lv_obj_t *cell = lv_obj_create(root_);
         lv_obj_remove_style_all(cell);
         lv_obj_set_size(cell, cellW - 3, cellH);
@@ -279,32 +322,17 @@ bool SloopApp::open(void)
         paramLabel_[i] = l;
     }
 
-    y += 3 * (cellH + 2) + 4;
+    y += 3 * (cellH + 2) + 2;
     // The selected value, with large step buttons either side.
     valueLabel_ = lv_label_create(root_);
     lv_obj_set_style_text_font(valueLabel_, &lv_font_montserrat_28, LV_PART_MAIN);
     lv_obj_set_style_text_color(valueLabel_, lv_color_hex(kText), LV_PART_MAIN);
     lv_obj_align(valueLabel_, LV_ALIGN_TOP_MID, 0, y);
 
-    const char *minus = "-";
-    const char *plus = "+";
-    for (int side = 0; side < 2; side++)
-    {
-        lv_obj_t *btn = lv_btn_create(root_);
-        lv_obj_set_size(btn, 46, 26);
-        lv_obj_set_pos(btn, side ? w - 52 : 6, y);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(kCell), LV_PART_MAIN);
-        lv_obj_add_event_cb(btn,
-                            [](lv_event_t *e) {
-                                if (!s_active) return;
-                                s_active->stepParam(lv_event_get_user_data(e) ? 1 : -1);
-                            },
-                            LV_EVENT_CLICKED, (void *)(intptr_t)side);
-        lv_obj_t *l = lv_label_create(btn);
-        lv_label_set_text(l, side ? plus : minus);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_16, LV_PART_MAIN);
-        lv_obj_center(l);
-    }
+    smallButton(root_, "-", 6, y, 46, 24,
+                [](lv_event_t *) { if (s_active) s_active->stepParam(-1); }, nullptr);
+    smallButton(root_, "+", w - 52, y, 46, 24,
+                [](lv_event_t *) { if (s_active) s_active->stepParam(1); }, nullptr);
 
     y += 30;
     // The on-screen piano: C4 to E6, the range of the keyboard map. y is in the
@@ -339,41 +367,61 @@ void SloopApp::close(void)
     appPageEnd(&SloopApp::dismiss);
     appPageDeleteRootAsync(root_);
     root_ = nullptr;
-    presetLabel_ = voicesLabel_ = valueLabel_ = piano_ = nullptr;
+    engineLabel_ = presetLabel_ = voicesLabel_ = valueLabel_ = piano_ = nullptr;
     memset(paramCell_, 0, sizeof paramCell_);
     memset(paramLabel_, 0, sizeof paramLabel_);
 }
 
+void SloopApp::loadViewValues(void)
+{
+    const int n = sloop_engine_param_count_at(engine_);
+    for (int i = 0; i < n && i < kMaxParams; i++) values_[i] = sloop_engine_preset_value_at(engine_, preset_, i);
+    for (int i = n; i < kMaxParams; i++) values_[i] = 0;
+    selected_ = 0;
+}
+
 void SloopApp::selectParam(int id)
 {
-    if (id < 0 || id >= kParamCount) return;
+    if (id < 0 || id >= sloop_engine_param_count_at(engine_)) return;
     selected_ = id;
     refresh();
 }
 
 void SloopApp::stepParam(int delta)
 {
-    if (selected_ < 0 || selected_ >= kParamCount) return;
-    const int engineId = kParams[selected_];
+    const int count = sloop_engine_param_count_at(engine_);
+    if (selected_ < 0 || selected_ >= count) return;
     int v = values_[selected_] + delta;
-    const int max = sloop_engine_param_max(engineId);
+    const int max = sloop_engine_param_max_at(engine_, selected_);
     if (v > max) v = max;
     if (v < 0) v = 0;
     if (v == values_[selected_]) return;
     values_[selected_] = v;
-    post(EV_PARAM, engineId, v);
+    post(EV_PARAM, selected_, v);
     refresh();
 }
 
 void SloopApp::stepPreset(int delta)
 {
-    const int n = sloop_engine_preset_count();
+    const int n = sloop_engine_preset_count_at(engine_);
     if (n <= 0) return;
     preset_ = (preset_ + delta) % n;
     if (preset_ < 0) preset_ += n;
     post(EV_ALL_OFF, 0, 0);
     post(EV_PRESET, preset_, 0);
-    for (int i = 0; i < kParamCount; i++) values_[i] = sloop_engine_param(kParams[i]);
+    loadViewValues();
+    refresh();
+}
+
+void SloopApp::stepEngine(int delta)
+{
+    const int n = sloop_engine_count();
+    if (n <= 0) return;
+    engine_ = (engine_ + delta) % n;
+    if (engine_ < 0) engine_ += n;
+    preset_ = 0;
+    post(EV_ENGINE, engine_, 0);  // the audio task switches the part, then the UI shows it
+    loadViewValues();
     refresh();
 }
 
@@ -392,20 +440,35 @@ void SloopApp::releaseNote(int note)
 void SloopApp::refresh(void)
 {
     if (!root_) return;
+    const int count = sloop_engine_param_count_at(engine_);
+    if (selected_ >= count) selected_ = count > 0 ? count - 1 : 0;
     char buf[48];
-    snprintf(buf, sizeof buf, "%s", sloop_engine_preset_name(preset_));
-    lv_label_set_text(presetLabel_, buf);
 
-    for (int i = 0; i < kParamCount; i++)
+    lv_label_set_text(engineLabel_, sloop_engine_name(engine_));
+    lv_label_set_text(presetLabel_, sloop_engine_preset_name_at(engine_, preset_));
+
+    for (int i = 0; i < kMaxParams; i++)
     {
-        snprintf(buf, sizeof buf, "%s %d", sloop_engine_param_label(kParams[i]), values_[i]);
-        lv_label_set_text(paramLabel_[i], buf);
-        lv_obj_set_style_bg_color(paramCell_[i], lv_color_hex(i == selected_ ? kCellSel : kCell), LV_PART_MAIN);
+        if (i < count)
+        {
+            snprintf(buf, sizeof buf, "%s %d", sloop_engine_param_label_at(engine_, i), values_[i]);
+            lv_label_set_text(paramLabel_[i], buf);
+            lv_obj_set_style_bg_color(paramCell_[i], lv_color_hex(i == selected_ ? kCellSel : kCell), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(paramCell_[i], LV_OPA_COVER, LV_PART_MAIN);
+        }
+        else
+        {
+            lv_label_set_text(paramLabel_[i], "");
+            lv_obj_set_style_bg_opa(paramCell_[i], LV_OPA_TRANSP, LV_PART_MAIN);
+        }
     }
 
-    snprintf(buf, sizeof buf, "%s  %d", sloop_engine_param_label(kParams[selected_]), values_[selected_]);
-    lv_label_set_text(valueLabel_, buf);
-    lv_obj_align(valueLabel_, LV_ALIGN_TOP_MID, 0, lv_obj_get_y(valueLabel_));
+    if (count > 0)
+    {
+        snprintf(buf, sizeof buf, "%s  %d", sloop_engine_param_label_at(engine_, selected_), values_[selected_]);
+        lv_label_set_text(valueLabel_, buf);
+        lv_obj_align(valueLabel_, LV_ALIGN_TOP_MID, 0, lv_obj_get_y(valueLabel_));
+    }
     lv_obj_invalidate(piano_);
 }
 
@@ -515,7 +578,9 @@ void SloopApp::keyUp(uint32_t k)
 void SloopApp::steer(int dx, int dy)
 {
     if (!s_active) return;
-    if (dx) s_active->selectParam((s_active->selected_ + (dx > 0 ? 1 : -1) + kParamCount) % kParamCount);
+    const int count = sloop_engine_param_count_at(s_active->engine_);
+    if (dx && count > 0)
+        s_active->selectParam((s_active->selected_ + (dx > 0 ? 1 : -1) + count) % count);
     if (dy) s_active->stepParam(dy > 0 ? 1 : -1);
 }
 

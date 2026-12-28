@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// SLOOP's DIGITAL engine on the T-Deck Plus: a C door to the FM synthesis code
+// SLOOP's pure-DSP engines on the T-Deck Plus: a C door to the synthesis code
 // that SLOOP (M-VAVE FM-1) runs, pinned in flake.lock and synced to
-// third_party/sloop-fm1. The code is SLOOP's own: eng_digital.c and dsp.c (the
-// four operators, eight algorithms, the fixed-point helpers), voice.c (voice
-// allocation, envelope, LFO, the per-block render) and params.c (parameter
-// names, ranges, defaults). sloop_engine.c only wires them up.
+// third_party/sloop-fm1. The code is SLOOP's own: the engine files (analog,
+// digital FM, phase distortion, lofi, formant voice, trio and noise), dsp.c (the
+// fixed-point helpers), voice.c (voice allocation, envelope, LFO, the per-block
+// render) and params.c (parameter names, ranges, defaults). sloop_engine.c only
+// wires them up.
 //
-// Not here: the sequencer, drums, the effect busses and the other engines. The
-// app plays live notes only.
+// Not here: the sample engines (SAMPLE, SLICE, GRAIN: they need the 283 KB
+// sample ROM), the shared-arena engines (DRAWBAR, FM6, PHYS), the drums, the
+// sequencer and the effect busses. The app plays live notes on one engine.
 #pragma once
 
 #include <stdint.h>
@@ -23,35 +25,38 @@ extern "C" {
 #define SLOOP_RATE 44100
 #define SLOOP_VOICES 8
 
-// The parameters the app exposes, in the engine's own order.
-enum {
-    SLOOP_P_ALG = 0,  // P_E0 algorithm 0..7
-    SLOOP_P_R2,       // P_E1 operator 2 ratio (index into SLOOP's table)
-    SLOOP_P_R3,       // P_E2
-    SLOOP_P_R4,       // P_E3
-    SLOOP_P_IDX,      // P_E4 modulation index 0..127
-    SLOOP_P_MDEC,     // P_E5 modulator decay 0..127
-    SLOOP_P_FB,       // P_E6 operator 4 feedback 0..127
-    SLOOP_P_ATK,      // P_ATK 0..127
-    SLOOP_P_DEC,      // P_DEC
-    SLOOP_P_SUS,      // P_SUS
-    SLOOP_P_REL,      // P_REL
-    SLOOP_P_COUNT
-};
-
 void sloop_engine_init(void);
 
-// SLOOP's DIGITAL factory presets, straight from eng_digital.c.
-int sloop_engine_preset_count(void);
-const char *sloop_engine_preset_name(int index);
+// The engines the app can choose (SLOOP's engine numbers: ANALOG, DIGITAL,
+// PHASE, LOFI, VOICE, TRIO, NOISE), in the order the page lists them.
+int sloop_engine_count(void);
+const char *sloop_engine_name(int index);  // "" when index is out of range
+int sloop_engine_current(void);
+// Switch the part to engine `index`: its parameter defaults, then its first
+// preset, as SLOOP's ui.c set_engine_of does.
+void sloop_engine_select(int index);
+
+// Switch sound: load a preset of the engine the audio task plays.
 void sloop_engine_load_preset(int index);
 
-int sloop_engine_param(int id);          // current value, 0 when id is out of range
-void sloop_engine_set_param(int id, int value);
-int sloop_engine_param_max(int id);      // highest value the engine takes
-// SLOOP's own short name for the parameter ("ALG", "IDX", ...), as the FM-1
-// shows it on its pages.
-const char *sloop_engine_param_label(int id);
+// A given engine's factory presets, straight from its engine file.
+int sloop_engine_preset_count_at(int engine);
+const char *sloop_engine_preset_name_at(int engine, int preset);
+// The value a preset gives each displayed parameter of the engine (0 when the
+// engine or the preset is out of range). Const: the UI can read it on any thread.
+int sloop_engine_preset_value_at(int engine, int preset, int index);
+
+// A given engine's parameters in the page's order: the engine's own edit
+// descriptors (its "-" placeholder skipped), then the four envelope times.
+// `index` is a position in that list, not SLOOP's P_E0.. id. Const helpers:
+// the UI reads them on the engine it is showing.
+int sloop_engine_param_count_at(int engine);
+const char *sloop_engine_param_label_at(int engine, int index);
+int sloop_engine_param_max_at(int engine, int index);
+
+// The audio task applies these on the engine it plays (after its EV_ENGINE event).
+int sloop_engine_param_count(void);
+void sloop_engine_set_param(int index, int value);
 
 void sloop_engine_note_on(int note, int velocity);
 void sloop_engine_note_off(int note);

@@ -17,7 +17,7 @@ PlatformIO env by `patches/wadamesh/`.
 | RuView | `ruview/` | on-device CSI sensing (presence, breathing, heart rate, fall) via `components/ruview_sense` |
 | OutRun | `arcade3d/` | fullscreen host + TFT shim; Enter selects, Q exits; engine from flake.lock |
 | Voxel Flight | `voxel_flight/` | host; engine from flake.lock |
-| SLOOP | `sloop/` | the FM-1's DIGITAL FM engine (sloop-fm1) as a playable synth; engine from flake.lock |
+| SLOOP | `sloop/` | the FM-1's pure-DSP engines (sloop-fm1) as a playable synth; engine from flake.lock |
 
 Shared under `common/`: `http_fetch`, `http_download`, `sd_atomic`,
 `task_spawn`, `psram_alloc`, `game_steer`, `game_canvas`, `url_util`,
