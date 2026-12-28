@@ -25,6 +25,7 @@ struct KiwixCatalogState
     volatile bool running;   // a listing is being fetched
     volatile bool done;      // cleared by kiwixCatalogClearDone()
     volatile bool ok;        // with done: `items` holds the listing
+    char trying[64];         // with running: host being tried ("" between hops)
     char err[96];            // readable reason when !ok
     const std::vector<KiwixCatalogItem>* items;  // owned by this module, valid while done
 };

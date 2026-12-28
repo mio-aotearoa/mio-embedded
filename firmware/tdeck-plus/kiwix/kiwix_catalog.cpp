@@ -198,9 +198,12 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
     char why[96] = {};
     for (size_t m = 0; m < kMirrorCount; ++m)
     {
+        snprintf(s_state.trying, sizeof s_state.trying, "%s", kMirrors[m].host);
         // The first mirror gets the extra try: it is the one whose TLS handshake
         // can lose the socket right after Wi-Fi comes up.
         const bool quick = m > 0;
+        Serial.printf("[kiwix] listing %s (free_int=%u max=%u)\n", kMirrors[m].host,
+                      (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
         if (*leaf) snprintf(url, sizeof url, "%s%s/", kMirrors[m].base, leaf);
         else       snprintf(url, sizeof url, "%s", kMirrors[m].base);
 
@@ -228,10 +231,12 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
         }
 
         snprintf(s_base, sizeof s_base, "%s", kMirrors[m].base);
+        s_state.trying[0] = 0;
         ok = true;
         return;
     }
 
+    s_state.trying[0] = 0;
     // Every mirror failed. Probe the network one step at a time so the message
     // says which step broke (name lookup or TCP), not just "connection refused".
     if (!why[0]) snprintf(why, sizeof why, "no answer");
@@ -308,6 +313,7 @@ bool kiwixCatalogStart(const char* dir)
     s_state.running = true;
     s_state.done = false;
     s_state.ok = false;
+    s_state.trying[0] = '\0';
     s_state.err[0] = '\0';
 
     if (!spawnCatalogTask())

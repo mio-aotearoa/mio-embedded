@@ -348,11 +348,12 @@ bool KiwixApp::open(void)
 
     showArchives();
     appPageBindTextField(nullptr);      // the archive list needs no typing
-    // Reserve the catalogue + download worker stacks now, before list/widgets
-    // fragment the last contiguous internal blocks (otherwise Catalogue / Start
-    // download report OOM).
+    // Reserve the catalogue worker's stack now, before list/widgets fragment the
+    // last contiguous internal blocks (otherwise Catalogue reports OOM). The
+    // download worker waits for a download: two reserved stacks left only ~8 KB
+    // of internal RAM, and the TLS handshake then failed with "esp-aes: Failed
+    // to allocate memory" and HTTP -1 / -5 on every mirror.
     (void)kiwixCatalogWarmup();
-    (void)httpDownloadWarmup();
     return true;
 }
 
@@ -645,7 +646,18 @@ void KiwixApp::catalogTickCb(lv_timer_t* t)
     KiwixApp* app = s_active;
     if (!app) return;
     const KiwixCatalogState& st = kiwixCatalogState();
-    if (st.running || !st.done) return;
+    if (st.running)
+    {
+        // A slow mirror must not look like a hang.
+        if (st.trying[0])
+        {
+            char line[80];
+            snprintf(line, sizeof line, TR("Loading from %s\xE2\x80\xA6"), st.trying);
+            app->setStatus(line);
+        }
+        return;
+    }
+    if (!st.done) return;
 
     const bool ok = st.ok;
     char err[96];
