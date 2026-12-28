@@ -232,7 +232,9 @@ bool SloopApp::open(void)
     appPageBegin(title, &SloopApp::dismiss);
 
     const lv_coord_t w = lv_disp_get_hor_res(nullptr);
-    lv_coord_t y = appPageBarCover() + 4;
+    // The tall "< SLOOP FM" bar is two rows high over a root that starts one row
+    // down: leave a clear line under it, so the preset name is not on its edge.
+    lv_coord_t y = appPageBarCover() + 10;
 
     presetLabel_ = lv_label_create(root_);
     lv_obj_set_pos(presetLabel_, 6, y);
