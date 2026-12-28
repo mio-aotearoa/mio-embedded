@@ -35,8 +35,8 @@ constexpr uint32_t kCellSel = 0x2E6B9E;
 constexpr uint32_t kText = 0xC8D2DC;
 constexpr uint32_t kDim = 0x708090;
 
-// Keyboard notes are one press each: the firmware reports a key going down, not
-// coming up, so a note from the physical keyboard sounds for this long.
+// Keyboard notes are one press each: the firmware hands a page the key going
+// down, not coming up, so a note from the physical keyboard sounds for this long.
 constexpr uint32_t kKeyGateMs = 700;
 
 // The piano shows C4 to E6: the whole range of the physical keyboard, so every
@@ -127,12 +127,16 @@ bool isBlackSemitone(int semi)
     return t[semi % 12] != 0;
 }
 
+// A key of the map, one semitone higher with Shift held: the driver sends an
+// upper-case letter while Shift is down (and a symbol for a shifted digit, which
+// the map does not take).
 int noteForKey(uint32_t key)
 {
     char c = (char)(key & 0x7F);
-    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    const int sharp = (c >= 'A' && c <= 'Z') ? 1 : 0;
+    if (sharp) c = (char)(c - 'A' + 'a');
     for (const KeyNote &k : kKeys)
-        if (k.key == c) return 60 + k.semitone;
+        if (k.key == c) return 60 + k.semitone + sharp;
     return -1;
 }
 }  // namespace
