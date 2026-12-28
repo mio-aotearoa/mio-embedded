@@ -39,7 +39,10 @@ class HttpFetch
 
     int httpCode() const { return code_; }
     // Content-Length, or -1 when the server omitted it (cached at openGet).
+    // `int` overflows above 2 GB, so use contentLength64() for file sizes.
     int contentLength() const { return length_; }
+    // Content-Length as the server sent it, 0 when it sent none.
+    uint64_t contentLength64() const { return length64_; }
     HTTPClient &client() { return http_; }
     WiFiClient *stream() { return http_.getStreamPtr(); }
 
@@ -49,4 +52,5 @@ class HttpFetch
     WiFiClient *plain_ = nullptr;
     int code_ = 0;
     int length_ = -1;
+    uint64_t length64_ = 0;
 };

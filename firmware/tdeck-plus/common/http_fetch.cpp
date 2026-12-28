@@ -7,6 +7,7 @@
 #include <mbedtls/platform.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void httpTlsUsePsram(void)
@@ -152,6 +153,15 @@ bool HttpFetch::openGet(const char *url, char *urlBuf, size_t urlCap, char *err,
             return false;
         }
         length_ = http_.getSize();
+        // getSize() is an int and saturates at 2 GB, so read the header text for
+        // the true size of a big file.
+        const String cl = http_.header("Content-Length");
+        length64_ = 0;
+        if (cl.length())
+        {
+            length64_ = strtoull(cl.c_str(), nullptr, 10);
+        }
+        if (!length64_ && length_ > 0) length64_ = (uint64_t)length_;
         return true;
     }
 }

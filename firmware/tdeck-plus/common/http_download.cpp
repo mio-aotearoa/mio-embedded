@@ -61,8 +61,19 @@ void runOneDownload(void)
     }
     s_state.http_code = fetch.httpCode();
     const int length = fetch.contentLength();
-    s_state.total = length > 0 ? (uint64_t)length : 0;
-    Serial.printf("[httpdl] GET 200 url_len=%u len=%d\n", (unsigned)strlen(current), length);
+    const uint64_t size64 = fetch.contentLength64();
+    s_state.total = size64;
+    Serial.printf("[httpdl] GET 200 len=%d len64=%llu url=%s\n", length,
+                  (unsigned long long)size64, current);
+    // FAT32 (what the card ships with) cannot hold a file of 4 GB or more; fail
+    // now instead of after two hours of writing.
+    if (size64 > 4294967295ULL)
+    {
+        setError("the archive is bigger than the card format allows (4 GB)");
+        fetch.close();
+        finish(false);
+        return;
+    }
 
     SdAtomicFile out;
     if (!out.begin(s_dest, s_state.err, sizeof s_state.err))
@@ -75,10 +86,14 @@ void runOneDownload(void)
 
     uint8_t buf[1024];
     WiFiClient *stream = fetch.stream();
-    int remaining = length;
+    // Read until the server closes: a saturated int Content-Length (2 GB+) must
+    // not cut a bigger file short.
+    uint64_t remaining = size64 ? size64 : UINT64_MAX;
     bool failed = false;
+    uint32_t lastData = millis();
+    uint32_t lastLog = millis();
 
-    while (fetch.client().connected() && (remaining > 0 || remaining == -1))
+    while (fetch.client().connected() && remaining > 0)
     {
         if (s_cancel)
         {
@@ -95,19 +110,41 @@ void runOneDownload(void)
         const size_t available = stream->available();
         if (!available)
         {
+            if (millis() - lastData > 30000)
+            {
+                setError("the server stopped sending data");
+                failed = true;
+                break;
+            }
             delay(2);
             continue;
         }
         const size_t want = available > sizeof buf ? sizeof buf : available;
         const int got = stream->readBytes(buf, want);
-        if (got <= 0) break;
+        if (got <= 0)
+        {
+            if (millis() - lastData > 30000)
+            {
+                setError("the server stopped sending data");
+                failed = true;
+            }
+            break;
+        }
         if (!out.write(buf, (size_t)got, s_state.err, sizeof s_state.err))
         {
             failed = true;
             break;
         }
         s_state.bytes += (uint64_t)got;
-        if (remaining > 0) remaining -= got;
+        lastData = millis();
+        remaining = remaining > (uint64_t)got ? remaining - (uint64_t)got : 0;
+        if (millis() - lastLog > 2000)
+        {
+            lastLog = millis();
+            Serial.printf("[httpdl] %llu KB avail=%u heap=%u\n",
+                          (unsigned long long)(s_state.bytes / 1024), (unsigned)available,
+                          (unsigned)ESP.getFreeHeap());
+        }
     }
 
     fetch.close();
