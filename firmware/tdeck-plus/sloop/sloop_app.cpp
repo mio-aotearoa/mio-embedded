@@ -39,7 +39,15 @@ constexpr uint32_t kDim = 0x708090;
 // coming up, so a note from the physical keyboard sounds for this long.
 constexpr uint32_t kKeyGateMs = 700;
 
-constexpr int kPianoBase = 48;  // C3, two octaves up the page
+// The piano shows C4 to E6: the whole range of the physical keyboard, so every
+// key press has a key of its own to light.
+constexpr int kPianoBase = 60;    // C4, the lowest note of the keyboard map
+constexpr int kPianoSemis = 29;   // C4 to E6
+constexpr int kPianoWhites = 17;  // white keys in that range (see semiOfWhite)
+
+// Colours of a lit key: a finger on the piano is blue, the keyboard is amber.
+constexpr uint32_t kWhiteIdle = 0xE8EDF2, kWhiteTouch = 0x54B4E8, kWhiteKbd = 0xF0B040;
+constexpr uint32_t kBlackIdle = 0x14191F, kBlackTouch = 0x2E6B9E, kBlackKbd = 0xA05A10;
 
 // Event ring from the UI to the audio task.
 enum : uint8_t { EV_NOTE_ON, EV_NOTE_OFF, EV_ALL_OFF, EV_PRESET, EV_PARAM };
@@ -98,6 +106,26 @@ constexpr KeyNote kKeys[] = {
     {'t', 19}, {'6', 20}, {'y', 21}, {'7', 22}, {'u', 23}, {'i', 24}, {'9', 25}, {'o', 26},
     {'0', 27}, {'p', 28},
 };
+
+// Piano geometry: white keys in a semitone offset from C, and whether a
+// semitone is a black key.
+int semiOfWhite(int w)
+{
+    static const uint8_t t[7] = {0, 2, 4, 5, 7, 9, 11};
+    return (w / 7) * 12 + t[w % 7];
+}
+
+int whiteOfSemitone(int semi)
+{
+    static const uint8_t t[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+    return t[semi % 12] + (semi / 12) * 7;
+}
+
+bool isBlackSemitone(int semi)
+{
+    static const uint8_t t[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
+    return t[semi % 12] != 0;
+}
 
 int noteForKey(uint32_t key)
 {
@@ -272,7 +300,7 @@ bool SloopApp::open(void)
     }
 
     y += 30;
-    // The on-screen piano: two octaves, C3 to B4.
+    // The on-screen piano: C4 to E6, the range of the keyboard map.
     piano_ = lv_obj_create(root_);
     lv_obj_remove_style_all(piano_);
     lv_obj_set_size(piano_, w - 8, appPageContentH() - (y - appPageContentTop()) - 6);
@@ -382,8 +410,14 @@ void SloopApp::tickCb(lv_timer_t *t)
     {
         if (!app->kbdNote_[i]) continue;
         if ((int32_t)(now - app->kbdOff_[i]) < 0) continue;
-        app->releaseNote(app->kbdNote_[i]);
+        const uint8_t note = app->kbdNote_[i];
+        app->releaseNote(note);
         app->kbdNote_[i] = 0;
+        // The key stays lit while another press of the same note is still on.
+        bool still = false;
+        for (int j = 0; j < 8; j++)
+            if (app->kbdNote_[j] == note) still = true;
+        if (!still) app->kbdOn_[note] = false;
     }
     if (app->voicesLabel_)
     {
@@ -411,6 +445,7 @@ void SloopApp::key(uint32_t k)
             if (app->kbdNote_[i]) app->releaseNote(app->kbdNote_[i]);
             app->kbdNote_[i] = 0;
         }
+        memset(app->kbdOn_, 0, sizeof app->kbdOn_);
         post(EV_ALL_OFF, 0, 0);
         return;
     }
@@ -427,6 +462,7 @@ void SloopApp::key(uint32_t k)
     const int note = noteForKey(k);
     if (note < 0) return;
     app->playNote(note, 100);
+    app->kbdOn_[note] = true;  // light the piano key in the keyboard colour
     for (int i = 0; i < 8; i++)
     {
         if (app->kbdNote_[i] != note) continue;
@@ -449,41 +485,27 @@ void SloopApp::steer(int dx, int dy)
     if (dy) s_active->stepParam(dy > 0 ? 1 : -1);
 }
 
-// The on-screen piano: 14 white keys over two octaves, the five black keys of
-// each octave drawn on top.
+// The on-screen piano: every white key of the range, with the black keys drawn
+// on top of the upper part.
 namespace
 {
-constexpr int kWhiteKey = 0;  // white key semitone offsets in an octave
-const int kWhiteSteps[7] = {0, 2, 4, 5, 7, 9, 11};
-const int kBlackSteps[5] = {1, 3, 6, 8, 10};
-const int kBlackAfterWhite[5] = {0, 1, 3, 4, 5};  // black key k sits between white kBlackAfterWhite[k] and +1
-
-int whiteIndexAt(const lv_area_t &a, const lv_point_t &p)
-{
-    const int w = a.x2 - a.x1 + 1;
-    const int idx = (p.x - a.x1) * 14 / w;
-    return idx < 0 ? -1 : idx > 13 ? -1 : idx;
-}
-
 int noteAt(const lv_area_t &a, const lv_point_t &p)
 {
-    if (p.y < a.y1 || p.y > a.y2) return -1;
-    const int w = a.x2 - a.x1 + 1;
+    if (p.x < a.x1 || p.x > a.x2 || p.y < a.y1 || p.y > a.y2) return -1;
+    const int kw = (a.x2 - a.x1 + 1) / kPianoWhites;
     const int h = a.y2 - a.y1 + 1;
-    const int wi = whiteIndexAt(a, p);
-    if (wi < 0) return -1;
-    if (p.y - a.y1 < h / 2)  // the black keys are on the upper half only
+    if (p.y - a.y1 < (h * 3) / 5)  // black keys cover the upper part only
     {
-        const int kw = w / 14;
-        for (int i = 0; i < 10; i++)  // 5 per octave, 2 octaves
+        for (int semi = 1; semi < kPianoSemis; semi++)
         {
-            const int oct = i / 5, k = i % 5;
-            const int left = a.x1 + (oct * 7 + kBlackAfterWhite[k] + 1) * kw - kw / 3;
-            if (p.x >= left && p.x < left + (2 * kw) / 3)
-                return kPianoBase + oct * 12 + kBlackSteps[k];
+            if (!isBlackSemitone(semi)) continue;
+            const int x = a.x1 + whiteOfSemitone(semi + 1) * kw - kw / 3;
+            if (p.x >= x && p.x < x + (2 * kw) / 3) return kPianoBase + semi;
         }
     }
-    return kPianoBase + (wi / 7) * 12 + kWhiteSteps[wi % 7];
+    const int wi = (p.x - a.x1) / kw;
+    if (wi < 0 || wi >= kPianoWhites) return -1;
+    return kPianoBase + semiOfWhite(wi);
 }
 }  // namespace
 
@@ -495,44 +517,50 @@ void SloopApp::pianoDrawCb(lv_event_t *e)
     lv_obj_get_coords(obj, &a);
 
     SloopApp *app = s_active;
-    const int w = a.x2 - a.x1 + 1;
+    const int kw = (a.x2 - a.x1 + 1) / kPianoWhites;
     const int h = a.y2 - a.y1 + 1;
-    const int kw = w / 14;
 
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
-    // White keys.
-    dsc.bg_color = lv_color_hex(0xE8EDF2);
     dsc.bg_opa = LV_OPA_COVER;
-    dsc.radius = 2;
     dsc.border_width = 1;
     dsc.border_color = lv_color_hex(0x1A2028);
     dsc.border_opa = LV_OPA_COVER;
-    for (int i = 0; i < 14; i++)
+
+    // White keys: blue under a finger, amber from the keyboard.
+    dsc.radius = 2;
+    for (int i = 0; i < kPianoWhites; i++)
     {
-        const int note = kPianoBase + (i / 7) * 12 + kWhiteSteps[i % 7];
-        const bool on = app && app->noteOn_[note];
+        const int note = kPianoBase + semiOfWhite(i);
+        uint32_t col = kWhiteIdle;
+        if (app && app->noteOn_[note])
+            col = kWhiteTouch;
+        else if (app && app->kbdOn_[note])
+            col = kWhiteKbd;
         lv_draw_rect_dsc_t d = dsc;
-        if (on) d.bg_color = lv_color_hex(0x54B4E8);
+        d.bg_color = lv_color_hex(col);
         lv_area_t k;
         k.x1 = a.x1 + i * kw;
         k.y1 = a.y1;
-        k.x2 = (i == 13 ? a.x2 : a.x1 + (i + 1) * kw - 1);
+        k.x2 = (i == kPianoWhites - 1 ? a.x2 : a.x1 + (i + 1) * kw - 1);
         k.y2 = a.y2;
         lv_draw_rect(ctx, &d, &k);
     }
     // Black keys.
-    dsc.bg_color = lv_color_hex(0x14191F);
     dsc.radius = 1;
-    for (int i = 0; i < 10; i++)
+    for (int semi = 1; semi < kPianoSemis; semi++)
     {
-        const int oct = i / 5, k = i % 5;
-        const int note = kPianoBase + oct * 12 + kBlackSteps[k];
-        const bool on = app && app->noteOn_[note];
+        if (!isBlackSemitone(semi)) continue;
+        const int note = kPianoBase + semi;
+        uint32_t col = kBlackIdle;
+        if (app && app->noteOn_[note])
+            col = kBlackTouch;
+        else if (app && app->kbdOn_[note])
+            col = kBlackKbd;
         lv_draw_rect_dsc_t d = dsc;
-        if (on) d.bg_color = lv_color_hex(0x2E6B9E);
+        d.bg_color = lv_color_hex(col);
         lv_area_t b;
-        b.x1 = a.x1 + (oct * 7 + kBlackAfterWhite[k] + 1) * kw - kw / 3;
+        b.x1 = a.x1 + whiteOfSemitone(semi + 1) * kw - kw / 3;
         b.y1 = a.y1;
         b.x2 = b.x1 + (2 * kw) / 3 - 1;
         b.y2 = a.y1 + (h * 3) / 5 - 1;

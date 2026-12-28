@@ -50,8 +50,9 @@ class SloopApp
     int preset_ = 0;
     int selected_ = 0;     // index into the page's parameter list
     int values_[11] = {};  // the UI's copy of the engine's parameters
-    int heldKey_ = -1;     // note under a finger on the on-screen piano
-    bool noteOn_[128] = {};
+    int heldKey_ = -1;       // note under a finger on the on-screen piano
+    bool noteOn_[128] = {};  // lit by a finger on the piano
+    bool kbdOn_[128] = {};   // lit by the physical keyboard (a different colour)
     // Notes from the physical keyboard: one press is one note of kKeyGateMs.
     uint8_t kbdNote_[8] = {};
     uint32_t kbdOff_[8] = {};

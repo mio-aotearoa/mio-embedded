@@ -31,7 +31,9 @@ and the other eleven SLOOP engines. It plays live notes only.
     not coming up.
   - `[` / `]` change the preset, Space releases every note, Backspace or Esc
     closes the app.
-- **On-screen piano** — two octaves, C3 to B4. A finger holds the note.
+- **On-screen piano** — C4 to E6, the range of the keyboard map. A finger
+  holds the note. A key lit blue comes from the screen, a key lit amber comes
+  from the keyboard.
 - **Trackball** — left/right picks a parameter, up/down changes its value.
 - **Touch** — tap a parameter cell to pick it, then `-` / `+`.
 
