@@ -19,10 +19,23 @@
 namespace
 {
 // Official download.kiwix.org/zim/ now 301s the root index to hub.kiwix.org
-// (WordPress), so Apache-style folder browsing there is gone. FAU still serves
-// the classic directory listing the parser expects; file downloads keep using
-// download.kiwix.org (subpaths still redirect to lb.download.kiwix.org).
-constexpr const char* kBase = "https://ftp.fau.de/kiwix/zim/";
+// (WordPress), so Apache-style folder browsing there is gone. These mirrors
+// still serve the classic directory listing the parser expects. One can refuse
+// this board's connection while another answers, so they are tried in order and
+// the download of a listed file uses the mirror that listed it.
+struct Mirror
+{
+    const char* base;
+    const char* host;
+};
+constexpr Mirror kMirrors[] = {
+    {"https://ftp.fau.de/kiwix/zim/", "ftp.fau.de"},
+    {"https://mirrors.dotsrc.org/kiwix/zim/", "mirrors.dotsrc.org"},
+    {"https://ftp.nluug.nl/pub/kiwix/zim/", "ftp.nluug.nl"},
+};
+constexpr size_t kMirrorCount = sizeof kMirrors / sizeof kMirrors[0];
+constexpr const char* kBase = kMirrors[0].base;
+char s_base[128] = {};  // the mirror that served the listing that is up now
 constexpr size_t kMaxListing = 64 * 1024;  // the biggest folder index is far below this
 constexpr size_t kMaxItems = 80;
 
@@ -179,20 +192,47 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
         return;
     }
 
-    char url[256];
     while (*leaf == '/') ++leaf;
-    if (*leaf) snprintf(url, sizeof url, "%s%s/", kBase, leaf);
-    else       snprintf(url, sizeof url, "%s", kBase);
-
-    std::string html;
-    ok = readPage(url, html, err, errLen);
-    if (!ok) return;
-    parseListing(html, items);
-    if (items.empty())
+    char url[256];
+    char why[96] = {};
+    for (size_t m = 0; m < kMirrorCount; ++m)
     {
-        snprintf(err, errLen, "No archives in this folder");
-        ok = false;
+        // The first mirror gets the extra try: it is the one whose TLS handshake
+        // can lose the socket right after Wi-Fi comes up.
+        const bool quick = m > 0;
+        if (*leaf) snprintf(url, sizeof url, "%s%s/", kMirrors[m].base, leaf);
+        else       snprintf(url, sizeof url, "%s", kMirrors[m].base);
+
+        std::string html;
+        char e[96] = {};
+        const bool got = quick ? readPageOnce(url, html, e, sizeof e)
+                               : readPage(url, html, e, sizeof e);
+        if (!got)
+        {
+            snprintf(why, sizeof why, "%s", e[0] ? e : "no answer");
+            if (m + 1 < kMirrorCount)
+            {
+                snprintf(err, errLen, "%s: %s", kMirrors[m].host, why);
+                delay(100);
+            }
+            continue;
+        }
+
+        parseListing(html, items);
+        if (items.empty())
+        {
+            snprintf(why, sizeof why, "no archives in this folder");
+            continue;
+        }
+
+        snprintf(s_base, sizeof s_base, "%s", kMirrors[m].base);
+        ok = true;
+        return;
     }
+
+    // Every mirror failed: say which one answered worst, with its host name.
+    if (!why[0]) snprintf(why, sizeof why, "no answer");
+    snprintf(err, errLen, "%s: %s", kMirrors[kMirrorCount - 1].host, why);
 }
 
 // Long-lived worker. Stack is reserved with xTaskCreateStatic (see
@@ -279,6 +319,10 @@ bool kiwixCatalogStart(const char* dir)
 }
 
 const KiwixCatalogState& kiwixCatalogState(void) { return s_state; }
+
+// The mirror base that served the listing on screen, so its files download from
+// the same host (a path on one mirror need not exist on another).
+const char* kiwixCatalogMirror(void) { return s_base[0] ? s_base : kBase; }
 
 void kiwixCatalogClearDone(void)
 {

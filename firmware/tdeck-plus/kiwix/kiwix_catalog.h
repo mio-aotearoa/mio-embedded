@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Catalogue browsing for the Kiwix mirror: lists https://ftp.fau.de/kiwix/zim/
-// (Apache index; download.kiwix.org/zim/ root now redirects to hub) so the
-// Wi-Fi download can offer what is available instead of asking for a URL.
+// Catalogue browsing for the Kiwix mirrors: lists an Apache folder index
+// (download.kiwix.org/zim/ root now redirects to hub) so the Wi-Fi download can
+// offer what is available instead of asking for a URL. ftp.fau.de is tried
+// first, then two other mirrors, because one host can refuse the board's
+// connection while another answers.
 #pragma once
 
 #include <stddef.h>
@@ -40,4 +42,8 @@ struct KiwixCatalogState
 bool kiwixCatalogWarmup(void);
 bool kiwixCatalogStart(const char* dir);
 const KiwixCatalogState& kiwixCatalogState(void);
+
+// Base URL of the mirror that served the listing on screen (".../zim/").
+// Downloads build their URL from it, so they use the host that answered.
+const char* kiwixCatalogMirror(void);
 void kiwixCatalogClearDone(void);

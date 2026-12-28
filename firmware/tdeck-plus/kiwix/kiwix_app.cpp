@@ -760,10 +760,11 @@ void KiwixApp::catalogItemCb(lv_event_t* e)
         return;
     }
 
-    // Same FAU mirror the catalogue listed — avoids download.kiwix.org → CDN
-    // redirect hops that often fail as HTTP -1 on this board.
+    // The mirror that listed the file — avoids download.kiwix.org → CDN
+    // redirect hops that often fail as HTTP -1 on this board, and stays on the
+    // host that answered.
     char url[384];
-    snprintf(url, sizeof url, "https://ftp.fau.de/kiwix/zim/%s%s%s",
+    snprintf(url, sizeof url, "%s%s%s%s", kiwixCatalogMirror(),
              s_active->catDir_.empty() ? "" : s_active->catDir_.c_str(),
              s_active->catDir_.empty() ? "" : "/", it.name);
     s_active->startDownload(url);
