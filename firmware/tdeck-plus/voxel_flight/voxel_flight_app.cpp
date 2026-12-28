@@ -61,7 +61,8 @@ bool VoxelFlightApp::open(void)
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Voxel Flight"));
     // Fullscreen, like OutRun: the host top bar is hidden while the game runs,
-    // and Q / Backspace / Esc exits.
+    // and Q / Backspace / Esc exits. A slim top bar overlapped the 320x240
+    // frame and missed taps.
     const int want_w = lv_disp_get_hor_res(nullptr);
     const int want_h = lv_disp_get_ver_res(nullptr);
 
