@@ -2,6 +2,7 @@
 #include "kiwix_catalog.h"
 
 #include "http_fetch.h"
+#include "net_diag.h"
 #include "task_spawn.h"
 
 #include <Arduino.h>
@@ -210,6 +211,7 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
         if (!got)
         {
             snprintf(why, sizeof why, "%s", e[0] ? e : "no answer");
+            Serial.printf("[kiwix] listing %s failed: %s\n", kMirrors[m].host, why);
             if (m + 1 < kMirrorCount)
             {
                 snprintf(err, errLen, "%s: %s", kMirrors[m].host, why);
@@ -230,9 +232,12 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
         return;
     }
 
-    // Every mirror failed: say which one answered worst, with its host name.
+    // Every mirror failed. Probe the network one step at a time so the message
+    // says which step broke (name lookup or TCP), not just "connection refused".
     if (!why[0]) snprintf(why, sizeof why, "no answer");
-    snprintf(err, errLen, "%s: %s", kMirrors[kMirrorCount - 1].host, why);
+    char diag[96] = {};
+    if (!netDiag(kMirrors[kMirrorCount - 1].host, 443, diag, sizeof diag)) snprintf(err, errLen, "%s", diag);
+    else snprintf(err, errLen, "%s: %s", kMirrors[kMirrorCount - 1].host, why);
 }
 
 // Long-lived worker. Stack is reserved with xTaskCreateStatic (see
