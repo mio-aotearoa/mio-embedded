@@ -80,11 +80,11 @@
     "esp32-photoframe": {
       "flake": false,
       "locked": {
-        "lastModified": 1798329466,
-        "narHash": "sha256-bBuSkuCwoDbjex9MC7y36pw0FqTV+W8GzZrEBH8d7yc=",
+        "lastModified": 1798415794,
+        "narHash": "sha256-lldNZK4ph9VC+pfV2Pg51kSLyB7CuQnHJBbxhfVYHlE=",
         "owner": "aitjcize",
         "repo": "esp32-photoframe",
-        "rev": "25d22e0e9791c30772f566d758437caaa628a567",
+        "rev": "732fb010f37ff99a4c4769fe1d282e7b2eef1341",
         "type": "github"
       },
       "original": {
