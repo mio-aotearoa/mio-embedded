@@ -511,8 +511,8 @@ void SloopApp::key(uint32_t k)
 {
     if (!s_active) return;
     SloopApp *app = s_active;
-    // Backspace is a piano key now (it sits at the end of the lower row); Esc
-    // and the status bar close the page.
+    // Backspace is a piano key now (it sits right of L); Esc and the status bar
+    // close the page.
     if (k == 27 || k == LV_KEY_ESC)
     {
         dismiss();
