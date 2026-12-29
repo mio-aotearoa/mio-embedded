@@ -93,7 +93,7 @@ int sloop_source_render(unsigned index, uint16_t *codes, unsigned maxPoints, uns
     }
     /* Resample the cycle to the module's points, at full scale: a preset's part
      * level and trim leave a cycle well inside the codes; keep the shape, scale
-     * the span (the module's own shapes use the whole 0..255). */
+     * the span (the module's own shapes use the full scale). */
     {
         const int32_t span = high > low ? (int32_t)high - (int32_t)low : 1;
         for (i = 0; (unsigned)i < maxPoints; ++i) {

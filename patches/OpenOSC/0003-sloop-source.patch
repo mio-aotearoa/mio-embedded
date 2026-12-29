@@ -117,7 +117,7 @@ index 2685c28..6ec9e16 100644
      if (key != FieldKey::Committed) return;
      if (!applyGenerator(generatorEditor_.settings(), now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgUnsupportedWaveformFrequencyDuty), now);
      beginGeneratorEditor(generatorEditor_.page());
-@@ -34,17 +42,60 @@ void ApplicationController::openGeneratorEditor(bool wave) {
+@@ -34,17 +42,62 @@ void ApplicationController::openGeneratorEditor(bool wave) {
      openGeneratorPage(wave ? ui::GeneratorEditor::Page::Wave : ui::GeneratorEditor::Page::Parameters, ui::GeneratorEditor::Row::Shape);
  }
  void ApplicationController::openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row) {
@@ -171,7 +171,9 @@ index 2685c28..6ec9e16 100644
 +        view_.notify(Tooltip::Critical, tr(TextId::MsgNotLoadedWaveformMemoryOrRateUnavailable), now);
 +        return;
 +    }
-+    view_.notify(Tooltip::Done, "SLOOP WAVEFORM LOADED", now);
++    char text[128];
++    i18n::format<TextId::AwgLoaded>(text, sizeof text, "SLOOP", i18n::Integer(long(points)));
++    view_.notify(Tooltip::Done, text, now);
 +#else
 +    (void)index;
 +    (void)now;
