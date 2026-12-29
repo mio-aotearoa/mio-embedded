@@ -4,10 +4,39 @@
 // task helpers, etc. — one ladder instead of copy-pasted heap_caps calls.
 #pragma once
 
-#include <esp_heap_caps.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(ESP_PLATFORM) || defined(ARDUINO_ARCH_ESP32)
+#include <esp_heap_caps.h>
+#else
+// Host build (nix build .#host-tests): there is no PSRAM and no heap_caps, so
+// every allocation is a plain malloc and the capability argument is ignored.
+#define MALLOC_CAP_SPIRAM 0
+#define MALLOC_CAP_INTERNAL 0
+#define MALLOC_CAP_8BIT 0
+
+static inline void *heap_caps_malloc(size_t n, int caps)
+{
+    (void)caps;
+    return malloc(n);
+}
+
+static inline void *heap_caps_calloc(size_t count, size_t size, int caps)
+{
+    (void)caps;
+    return calloc(count, size);
+}
+
+static inline void heap_caps_free(void *p) { free(p); }
+
+static inline size_t heap_caps_get_allocated_size(void *p)
+{
+    (void)p;
+    return 0;  // the host cannot ask malloc for a block size
+}
+#endif
 
 inline void *psramPreferAlloc(size_t n)
 {

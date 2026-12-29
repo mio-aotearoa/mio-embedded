@@ -263,8 +263,11 @@
                 echo "error: duktape.c not found in the pinned Duktape input" >&2
                 exit 1
               fi
+              # js_engine.cpp allocates through common/psram_alloc.h, so the
+              # host build needs that directory too (no ESP heap in the include).
               $CXX -std=gnu++17 -O1 -Wall -Wextra \
-                -I firmware/tdeck-plus/browser -I "$(dirname "$DUK")" \
+                -I firmware/tdeck-plus/browser -I firmware/tdeck-plus/common \
+                -I "$(dirname "$DUK")" \
                 firmware/tdeck-plus/test/host/test_browser_js.cpp \
                 firmware/tdeck-plus/browser/js_engine.cpp \
                 "$DUK" -o build/test_browser_js -lm
