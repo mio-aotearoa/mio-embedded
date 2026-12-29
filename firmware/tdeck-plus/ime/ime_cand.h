@@ -9,7 +9,7 @@
 // Digits 1-9 reach the nine candidates of the page around the highlight.
 constexpr int kImeCandPage = 9;
 // Candidates held for one search; the bar pages through them with Left/Right.
-// 27 × kImeCandTextLen is the RAM cost of one list, and two lists exist.
+// 27 × kImeCandTextLen is the RAM cost of the shared list (imeCandScratch()).
 constexpr int kImeCandPool = 27;   // three pages of nine
 // Bytes per candidate. A full-sentence candidate is 32 Hanzi at most (96 B).
 constexpr int kImeCandTextLen = 104;
@@ -21,6 +21,10 @@ struct ImeCandList
     int selected;     // 0-based highlight over the pool
     bool spacePicks;  // ZH: Space takes the highlight; JA: Space cycles
 };
+
+// The one list every IME fills: a search writes it, imeCandShow() copies it.
+// A single instance keeps 4.7 KB out of each caller's stack and out of BSS.
+ImeCandList *imeCandScratch(void);
 
 void imeCandHide(void);
 bool imeCandVisible(void);

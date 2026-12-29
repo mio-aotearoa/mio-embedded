@@ -116,7 +116,7 @@ void onPick(int index, void *user)
     {
         snprintf(s_pendingPinyin, sizeof s_pendingPinyin, "%s", rem);
         lv_textarea_add_text(ta, s_pendingPinyin);
-        static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
+        ImeCandList &list = *imeCandScratch();
         const size_t n = ime_engine_search(s_pendingPinyin, strlen(s_pendingPinyin));
         if (fillCandidates(list, n) > 0) imeCandShow(&list, s_pendingPinyin, onPick, nullptr);
         else ime_engine_reset();
@@ -132,7 +132,7 @@ bool openCandidates(lv_obj_t *ta, const char *pinyin)
 {
     const size_t n = ime_engine_search(pinyin, strlen(pinyin));
     if (n == 0) return false;
-    static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
+    ImeCandList &list = *imeCandScratch();
     if (fillCandidates(list, n) == 0) return false;
     snprintf(s_pendingPinyin, sizeof s_pendingPinyin, "%s", pinyin);
     s_ta = ta;

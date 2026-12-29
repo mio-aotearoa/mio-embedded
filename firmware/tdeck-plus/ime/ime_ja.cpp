@@ -45,10 +45,10 @@ void onKanjiPick(int index, void *user)
 
 bool openKanjiCandidates(lv_obj_t *ta, const char *kana)
 {
-    static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
-    list = ImeCandList{};
+    ImeCandList &list = *imeCandScratch();
     list.count = skkDictLookup(kana, list.items, kImeCandPool);
     list.selected = 0;
+    list.spacePicks = false;  // JA: Space cycles the highlight
     if (list.count <= 0) return false;
     snprintf(s_pendingKana, sizeof s_pendingKana, "%s", kana);
     s_ta = ta;

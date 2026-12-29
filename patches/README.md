@@ -47,6 +47,11 @@ Do not land pure formatting-only diffs in patches.
   `test/test_touch_prefs_schema.cpp` covers the new trailing field.
 
 * **0007-boot-prefs** opens preference snapshots directly, avoiding a second file open and close during startup.
+* `0015-no-exceptions.patch` — fleet-wide `-fno-exceptions`: no file in this
+  firmware or its apps has a `try`/`catch`, and the unwind tables alone filled
+  239 KB of the app slot.
+* `0016-lexbor-tables-from-sd.patch` — `encoding/multi.c` out of the browser
+  `build_src_filter`, since those tables now come from the card.
 
 ## Game engines
 
@@ -70,7 +75,11 @@ Do not land pure formatting-only diffs in patches.
 * **TactileBrowser** (Lexbor via `dir`) — `0001` encoding tables `const`
   (DRAM → flash); `0002` `LXB_UNICODE_NO_NFC`: the URL host converter skips the
   Unicode NFC pass, so the ~690 KB normalization table is no longer linked
-  (~116 KB less flash). An ASCII host name is already NFC.
+  (~116 KB less flash). An ASCII host name is already NFC. `0003` turns the 27
+  legacy encoding tables into pointers bound from one SD blob
+  (`/browser/lexbor-enc.bin`) and gates the decoder on
+  `lxb_encoding_multi_assets_loaded`, so a missing file costs only those
+  charsets, never a NULL read.
 * **TactileBrowserCore** — text style hook; default ink-on-paper colours.
 * **sloop-fm1** — `0001` `FELUCCA_SUBSET`: a build with the pure-DSP engines
   (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE) and one track for the

@@ -11,6 +11,7 @@ namespace
 lv_obj_t *s_bar = nullptr;
 lv_obj_t *s_label = nullptr;
 ImeCandList s_list{};
+ImeCandList s_scratch{};
 ImeCandPickFn s_onPick = nullptr;
 void *s_user = nullptr;
 
@@ -29,7 +30,9 @@ void pickSelected(void)
 void refreshLabel(void)
 {
     if (!s_label) return;
-    char buf[640];
+    // One full page of long candidates does not fit a small stack buffer, and
+    // the LVGL task stack has no room to spare, so the buffer is static.
+    static char buf[kImeCandPage * (kImeCandTextLen + 12) + 24];
     size_t o = 0;
     const int first = pageStart();
     const int pages = (s_list.count + kImeCandPage - 1) / kImeCandPage;
@@ -37,9 +40,12 @@ void refreshLabel(void)
     {
         o += (size_t)snprintf(buf, sizeof buf, "[%d/%d] ", first / kImeCandPage + 1, pages);
     }
-    for (int i = first; i < s_list.count && i < first + kImeCandPage && o + 8 < sizeof buf; ++i)
+    for (int i = first; i < s_list.count && i < first + kImeCandPage; ++i)
     {
         const char *mark = (i == s_list.selected) ? ">" : " ";
+        // Skip a candidate that does not fit whole, so no glyph is cut in half.
+        const size_t need = strlen(s_list.items[i]) + 8;  // mark, number, dot, space
+        if (o + need >= sizeof buf) break;
         const int n = snprintf(buf + o, sizeof buf - o, "%s%d.%s ", mark, i - first + 1,
                                s_list.items[i]);
         if (n < 0) break;
@@ -77,6 +83,8 @@ void moveSelection(int delta)
     refreshLabel();
 }
 }  // namespace
+
+ImeCandList *imeCandScratch(void) { return &s_scratch; }
 
 void imeCandHide(void)
 {
