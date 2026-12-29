@@ -13,7 +13,9 @@
 #include "AppPage.h"
 #include "app_toast.h"
 #include "cpu_boost.h"
+#include "http_download.h"
 #include "http_fetch.h"
+#include "lexbor_enc_tables.h"
 #include "i18n.h"
 #include "psram_alloc.h"
 #include "url_util.h"   // bare host -> https://
@@ -23,6 +25,7 @@
 #include "js_engine.h"
 
 #include <Arduino.h>
+#include <SD.h>
 #include <WiFi.h>
 #include <lvgl.h>
 
@@ -283,6 +286,11 @@ bool BrowserApp::open(void)
     }
     tactilebrowser_set_renderer(&s_iface);
 
+    // Lexbor's legacy tables live on the card. Bind them now when they are
+    // there; otherwise the tick pulls the blob from the release once.
+    char encErr[96];
+    if (!lexborEncTablesLoad(encErr, sizeof encErr)) encWanted_ = true;
+
     // The one-row "< Browser" bar sits above the root: lay out below it.
     const lv_coord_t top = appPageBarCover() + 2;
 
@@ -330,6 +338,8 @@ bool BrowserApp::open(void)
 
 void BrowserApp::close(void)
 {
+    if (encStarted_) httpDownloadCancel();
+    encStarted_ = false;
     s_fetch.discard = true;
     if (__atomic_exchange_n(&s_fetch.done, false, __ATOMIC_ACQ_REL))
     {
@@ -560,10 +570,55 @@ void BrowserApp::linkCb(lv_event_t *e)
     else if (s_into_link_cb) s_into_link_cb(url);   // embed host owns navigation
 }
 
+void BrowserApp::pullEncTables(void)
+{
+    if (lexborEncTablesLoaded())
+    {
+        encWanted_ = false;
+        return;
+    }
+
+    const HttpDownloadState &st = httpDownloadState();
+    if (!encStarted_)
+    {
+        if (WiFi.status() != WL_CONNECTED || httpDownloadBusy()) return;
+        if (!httpDownloadWarmup()) return;
+        if (!httpDownloadStart(LEXBOR_ENC_TABLES_URL, LEXBOR_ENC_TABLES_PATH, 0))
+        {
+            // Do not retry every tick: one attempt per session.
+            encWanted_ = false;
+            notify(TR("Cannot fetch the encoding tables"), 3000);
+            return;
+        }
+        setStatus(TR("Downloading the encoding tables\xE2\x80\xA6"));
+        encStarted_ = true;
+        return;
+    }
+
+    if (st.running || !st.done) return;
+
+    const bool ok = st.ok;
+    char err[96];
+    snprintf(err, sizeof err, "%s", st.err);
+    httpDownloadClearDone();
+    encStarted_ = false;
+    encWanted_ = false;  // one attempt per session
+
+    if (ok && lexborEncTablesLoad(err, sizeof err))
+    {
+        notify(TR("Encoding tables ready"), 2000);
+        return;
+    }
+    SD.remove(LEXBOR_ENC_TABLES_PATH);  // keep a bad blob off the card
+    notify(err[0] ? err : TR("Encoding tables not installed"), 3000);
+}
+
 void BrowserApp::tickCb(lv_timer_t *)
 {
     BrowserApp *app = s_active;
     if (!app) return;
+
+    if (app->encWanted_) app->pullEncTables();
 
     if (__atomic_load_n(&s_fetch.done, __ATOMIC_ACQUIRE) && s_fetch.ok)
     {

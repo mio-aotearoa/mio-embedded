@@ -25,6 +25,21 @@ Shared under `common/`: `http_fetch`, `http_download`, `sd_atomic`,
 Chinese (libgooglepinyin); dictionaries + `cjk14.bin` on `/ime/` (see
 `docs/cjk-rendering.md`, `scripts/ime-assets.sh`).
 
+## Card assets (first use)
+
+The image no longer carries the big data tables; the apps fetch them from this
+repository's **latest** release and keep them on the card:
+
+| File | On card | Who fetches it |
+|---|---|---|
+| `dict_pinyin.dat`, `skk_mdic.bin`, `cjk14.bin` | `/ime/` | Download presets |
+| `esp32ai-vocab.bin`, `esp32ai-tokenizer.bin` | `/esp32ai/tinystories/vocab.bin`, `tokenizer.bin` | ESP-AI download rows |
+| `lexbor-enc.bin` | `/browser/` | Browser, on its first open |
+
+`scripts/assets-release.sh` builds the files; `.github/workflows/assets.yml`
+publishes them as the `assets` release (`--latest`). The ESP-AI tables come from
+`scripts/esp32ai-tables.py`, the Lexbor ones from `scripts/lexbor-tables.py`.
+
 ## Layout
 
 ```

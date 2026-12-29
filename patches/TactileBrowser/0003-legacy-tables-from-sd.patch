@@ -1,0 +1,322 @@
+--- a/source/lexbor/encoding/multi.h
++++ b/source/lexbor/encoding/multi.h
+@@ -19,44 +19,62 @@
+ 
+ #include "lexbor/encoding/base.h"
+ 
+-
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_big5_map[19782];
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_euc_kr_map[23750];
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_gb18030_map[23940];
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_iso_2022_jp_katakana_map[63];
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_jis0212_map[7211];
+-LXB_EXTERN const lxb_codepoint_t lxb_encoding_multi_jis0208_map[11104];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_big5_167_1106_map[939];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_big5_8211_40882_map[32671];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_big5_64012_65518_map[1506];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_big5_131210_172369_map[41159];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_big5_194708_194727_map[19];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_euc_kr_161_1106_map[945];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_euc_kr_8213_13278_map[5065];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_euc_kr_19968_55204_map[35236];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_euc_kr_63744_65511_map[1767];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_gb18030_164_1106_map[942];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_gb18030_7743_40892_map[33149];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_gb18030_57344_65510_map[8166];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_iso_2022_jp_katakana_12289_12541_map[252];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0212_161_1120_map[959];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0212_8470_8483_map[13];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0212_19970_40870_map[20900];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0212_65374_65375_map[1];
+-
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0208_167_1106_map[939];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0208_8208_13262_map[5054];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0208_19968_40865_map[20897];
+-LXB_EXTERN const uint16_t lxb_encoding_multi_jis0208_63785_65510_map[1725];
++/*
++ * TactileBrowser on the T-Deck: the legacy encoding tables below are not in
++ * flash. They are one blob on the SD card, bound by the platform at start-up
++ * (firmware/tdeck-plus/browser/lexbor_enc_tables.cpp). Until the blob is bound
++ * the flag stays false and every multi-byte legacy encoding decodes as
++ * LXB_ENCODING_UNDEFINED, so no NULL table is ever read.
++ */
++LXB_EXTERN bool lxb_encoding_multi_assets_loaded;
++
++/* Element counts, since sizeof() on a pointer says nothing. */
++#define LXB_ENCODING_MULTI_JIS0212_SIZE 7211
++#define LXB_ENCODING_MULTI_JIS0208_SIZE 11104
++#define LXB_ENCODING_MULTI_EUC_KR_SIZE 23750
++
++
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_big5_map;
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_euc_kr_map;
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_gb18030_map;
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_iso_2022_jp_katakana_map;
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_jis0212_map;
++LXB_EXTERN const lxb_codepoint_t *lxb_encoding_multi_jis0208_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_big5_167_1106_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_big5_8211_40882_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_big5_64012_65518_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_big5_131210_172369_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_big5_194708_194727_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_euc_kr_161_1106_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_euc_kr_8213_13278_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_euc_kr_19968_55204_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_euc_kr_63744_65511_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_gb18030_164_1106_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_gb18030_7743_40892_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_gb18030_57344_65510_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_iso_2022_jp_katakana_12289_12541_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0212_161_1120_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0212_8470_8483_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0212_19970_40870_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0212_65374_65375_map;
++
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0208_167_1106_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0208_8208_13262_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0208_19968_40865_map;
++LXB_EXTERN const uint16_t *lxb_encoding_multi_jis0208_63785_65510_map;
+ 
+ lxb_inline uint16_t
+ lxb_encoding_multi_big5_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp > 0x2F8A7) {
+         return UINT16_MAX;
+     }
+@@ -91,6 +109,10 @@
+ lxb_inline uint16_t
+ lxb_encoding_multi_euc_kr_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp > 0xFFE7) {
+         return UINT16_MAX;
+     }
+@@ -120,6 +142,10 @@
+ lxb_inline uint16_t
+ lxb_encoding_multi_gb18030_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp > 0xFFE6) {
+         return UINT16_MAX;
+     }
+@@ -144,6 +170,10 @@
+ lxb_inline uint16_t
+ lxb_encoding_multi_iso_2022_jp_katakana_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp >= 12289 && cp < 12541) {
+         return lxb_encoding_multi_iso_2022_jp_katakana_12289_12541_map[cp - 12289];
+     }
+@@ -154,6 +184,10 @@
+ lxb_inline uint16_t
+ lxb_encoding_multi_jis0212_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp > 0xFF5F) {
+         return UINT16_MAX;
+     }
+@@ -183,6 +217,10 @@
+ lxb_inline uint16_t
+ lxb_encoding_multi_jis0208_index(lxb_codepoint_t cp)
+ {
++    if (!lxb_encoding_multi_assets_loaded) {
++        return UINT16_MAX;
++    }
++
+     if (cp > 0xFFE6) {
+         return UINT16_MAX;
+     }
+--- a/source/lexbor/encoding/decode.c
++++ b/source/lexbor/encoding/decode.c
+@@ -479,8 +479,7 @@
+         ctx->codepoint = (lead - 0xA1) * 94 + byte - 0xA1;
+ 
+         if (is_jis0212) {
+-            if ((sizeof(lxb_encoding_multi_jis0212_map)
+-                 / sizeof(lxb_codepoint_t)) <= ctx->codepoint)
++            if (LXB_ENCODING_MULTI_JIS0212_SIZE <= ctx->codepoint)
+             {
+                 LXB_ENCODING_DECODE_FAILED(ctx->u.euc_jp.lead);
+                 continue;
+@@ -489,8 +488,7 @@
+             ctx->codepoint = lxb_encoding_multi_jis0212_map[ctx->codepoint];
+         }
+         else {
+-            if ((sizeof(lxb_encoding_multi_jis0208_map)
+-                 / sizeof(lxb_codepoint_t)) <= ctx->codepoint)
++            if (LXB_ENCODING_MULTI_JIS0208_SIZE <= ctx->codepoint)
+             {
+                 LXB_ENCODING_DECODE_FAILED(ctx->u.euc_jp.lead);
+                 continue;
+@@ -582,7 +580,7 @@
+         /* Max index == (0xFE - 0x81) * 190 + (0xFE - 0x41) == 23939 */
+         ctx->codepoint = (lead - 0x81) * 190 + (byte - 0x41);
+ 
+-        if (ctx->codepoint >= sizeof(lxb_encoding_multi_euc_kr_map)
++        if (ctx->codepoint >= LXB_ENCODING_MULTI_EUC_KR_SIZE
+                               / sizeof(lxb_codepoint_t))
+         {
+             LXB_ENCODING_DECODE_FAILED(ctx->u.lead);
+@@ -1176,8 +1174,7 @@
+         ctx->codepoint = (lead - ctx->second_codepoint) * 188
+                           + byte - ctx->codepoint;
+ 
+-        if (ctx->codepoint >= (sizeof(lxb_encoding_multi_jis0208_map)
+-                               / sizeof(lxb_codepoint_t)))
++        if (ctx->codepoint >= LXB_ENCODING_MULTI_JIS0208_SIZE)
+         {
+             LXB_ENCODING_DECODE_FAILED(ctx->u.lead);
+             continue;
+@@ -2133,8 +2130,7 @@
+     ctx->codepoint = (lead - 0xA1) * 94 + byte - 0xA1;
+ 
+     if (is_jis0212) {
+-        if ((sizeof(lxb_encoding_multi_jis0212_map)
+-             / sizeof(lxb_codepoint_t)) <= ctx->codepoint)
++        if (LXB_ENCODING_MULTI_JIS0212_SIZE <= ctx->codepoint)
+         {
+             goto failed;
+         }
+@@ -2142,8 +2138,7 @@
+         ctx->codepoint = lxb_encoding_multi_jis0212_map[ctx->codepoint];
+     }
+     else {
+-        if ((sizeof(lxb_encoding_multi_jis0208_map)
+-             / sizeof(lxb_codepoint_t)) <= ctx->codepoint)
++        if (LXB_ENCODING_MULTI_JIS0208_SIZE <= ctx->codepoint)
+         {
+             goto failed;
+         }
+@@ -2205,7 +2200,7 @@
+     /* Max index == (0xFE - 0x81) * 190 + (0xFE - 0x41) == 23939 */
+     ctx->codepoint = (lead - 0x81) * 190 + (byte - 0x41);
+ 
+-    if (ctx->codepoint >= sizeof(lxb_encoding_multi_euc_kr_map)
++    if (ctx->codepoint >= LXB_ENCODING_MULTI_EUC_KR_SIZE
+                           / sizeof(lxb_codepoint_t))
+     {
+         goto failed;
+@@ -2667,8 +2662,7 @@
+         ctx->codepoint = (lead - ctx->second_codepoint) * 188
+                           + byte - ctx->codepoint;
+ 
+-        if (ctx->codepoint >= (sizeof(lxb_encoding_multi_jis0208_map)
+-            / sizeof(lxb_codepoint_t)))
++        if (ctx->codepoint >= LXB_ENCODING_MULTI_JIS0208_SIZE)
+         {
+             goto failed;
+         }
+--- a/source/lexbor/encoding/encoding.h
++++ b/source/lexbor/encoding/encoding.h
+@@ -13,6 +13,7 @@
+ 
+ 
+ #include "lexbor/encoding/base.h"
++#include "lexbor/encoding/multi.h"
+ #include "lexbor/encoding/res.h"
+ #include "lexbor/encoding/encode.h"
+ #include "lexbor/encoding/decode.h"
+@@ -303,6 +304,33 @@
+ }
+ 
+ /*
++ * Legacy multi-byte encodings (Big5, EUC-JP, EUC-KR, GBK, ISO-2022-JP,
++ * Shift_JIS, gb18030) read their tables from the SD-card blob. Until the
++ * platform binds that blob they map to LXB_ENCODING_UNDEFINED, so the caller
++ * sees U+FFFD instead of a NULL table.
++ */
++lxb_inline bool
++lxb_encoding_multi_gated(lxb_encoding_t encoding)
++{
++    if (lxb_encoding_multi_assets_loaded) {
++        return false;
++    }
++
++    switch (encoding) {
++        case LXB_ENCODING_BIG5:
++        case LXB_ENCODING_EUC_JP:
++        case LXB_ENCODING_EUC_KR:
++        case LXB_ENCODING_GBK:
++        case LXB_ENCODING_ISO_2022_JP:
++        case LXB_ENCODING_SHIFT_JIS:
++        case LXB_ENCODING_GB18030:
++            return true;
++        default:
++            return false;
++    }
++}
++
++/*
+  * Encoding data.
+  */
+ lxb_inline const lxb_encoding_data_t *
+@@ -320,6 +348,10 @@
+         return NULL;
+     }
+ 
++    if (lxb_encoding_multi_gated(((const lxb_encoding_data_t *) entry->value)->encoding)) {
++        return &lxb_encoding_res_map[LXB_ENCODING_UNDEFINED];
++    }
++
+     return (const lxb_encoding_data_t *) entry->value;
+ }
+ 
+@@ -330,6 +362,10 @@
+         return NULL;
+     }
+ 
++    if (lxb_encoding_multi_gated(encoding)) {
++        return &lxb_encoding_res_map[LXB_ENCODING_UNDEFINED];
++    }
++
+     return &lxb_encoding_res_map[encoding];
+ }
+ 
+@@ -340,6 +376,10 @@
+         return NULL;
+     }
+ 
++    if (lxb_encoding_multi_gated(encoding)) {
++        return lxb_encoding_res_map[LXB_ENCODING_UNDEFINED].encode;
++    }
++
+     return lxb_encoding_res_map[encoding].encode;
+ }
+ 
+@@ -350,6 +390,10 @@
+         return NULL;
+     }
+ 
++    if (lxb_encoding_multi_gated(encoding)) {
++        return lxb_encoding_res_map[LXB_ENCODING_UNDEFINED].decode;
++    }
++
+     return lxb_encoding_res_map[encoding].decode;
+ }
+ 

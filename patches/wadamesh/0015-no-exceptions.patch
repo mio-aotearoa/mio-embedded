@@ -1,0 +1,12 @@
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -789,6 +789,9 @@
+   -D RADIOLIB_EXCLUDE_RTTY=1
+   -D RADIOLIB_EXCLUDE_SSTV=1
+   -D ESP32_PLATFORM
++  ; No C++ exceptions: no file in this firmware or its apps has a try/catch,
++  ; and the unwind tables (.eh_frame) alone filled 239 KB of the app slot.
++  -fno-exceptions
+   ; --- T-Deck board ---
+   -I variants/lilygo_tdeck
+   -D LILYGO_TDECK

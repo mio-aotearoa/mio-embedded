@@ -36,13 +36,18 @@ static int8_t s_act[4096];
 
 static_assert(LLM_Q8_MAX_INPUT <= (int)sizeof s_act, "activation buffer too small");
 #include "bpe_tokenizer.h"
-#include "vocab.h"
-#include "tokenizer_encoder.h"
 
+// The token table and the BPE encoder used to be C arrays in flash (about
+// 407 KB). They are card files now, built by scripts/esp32ai-tables.py and
+// fetched on first use by the ESP-AI app: VOCB header, offsets, token bytes.
 constexpr const char *kDir = "/esp32ai/tinystories";
 constexpr const char *kModelPath = "/esp32ai/tinystories/model.bin";
 constexpr uint64_t kModelBytes = 14912348ull;
 constexpr uint64_t kTokBytes = 1788896ull;
+constexpr const char *kVocabPath = "/esp32ai/tinystories/vocab.bin";
+constexpr uint64_t kVocabBytes = 265816ull;
+constexpr const char *kEncoderPath = "/esp32ai/tinystories/tokenizer.bin";
+constexpr uint64_t kEncoderBytes = 151140ull;
 constexpr int kMaxPromptIds = 128;
 // Upstream tinystories sketch uses N_GENERATE = 200.
 constexpr int kDefaultGenTokens = 200;
@@ -55,8 +60,19 @@ struct SdQtMeta
     bool valid;
 };
 
+// Card tables, kept in PSRAM while the model is loaded.
+struct VocabTable
+{
+    int n;
+    const uint32_t *off;
+    const unsigned char *blob;
+};
+
 static Scratch s_scratch;
 static BpeTokenizer s_bpe;
+static VocabTable s_vocab{};
+static unsigned char *s_vocab_mem = nullptr;
+static unsigned char *s_encoder_mem = nullptr;
 static File s_file;
 static SdQtMeta s_tok_meta{};
 static SdQtMeta s_ple_meta{};
@@ -229,6 +245,108 @@ static bool fileSizeOk(const char *path, uint64_t expect)
     const uint64_t n = (uint64_t)f.size();
     f.close();
     return n == expect;
+}
+
+// Read a whole card file into PSRAM. Caller owns the buffer.
+static unsigned char *readCardFile(const char *path, uint64_t expect, const char *what,
+                                   char *err, size_t errCap)
+{
+    File f = SD.open(path, FILE_READ);
+    if (!f || f.isDirectory())
+    {
+        if (f) f.close();
+        snprintf(err, errCap, "cannot open %s", what);
+        return nullptr;
+    }
+    const uint64_t n = (uint64_t)f.size();
+    if (n != expect)
+    {
+        f.close();
+        snprintf(err, errCap, "%s is %u bytes, expected %u", what, (unsigned)n, (unsigned)expect);
+        return nullptr;
+    }
+    unsigned char *buf = (unsigned char *)psAlloc((size_t)n);
+    if (!buf)
+    {
+        f.close();
+        snprintf(err, errCap, "no PSRAM for %s", what);
+        return nullptr;
+    }
+    const bool ok = readExact(f, buf, (size_t)n);
+    f.close();
+    if (!ok)
+    {
+        heap_caps_free(buf);
+        s_psram_used -= (size_t)n;
+        snprintf(err, errCap, "short read of %s", what);
+        return nullptr;
+    }
+    return buf;
+}
+
+static void freeTables(void)
+{
+    if (s_vocab_mem)
+    {
+        heap_caps_free(s_vocab_mem);
+        s_psram_used -= (size_t)kVocabBytes;
+        s_vocab_mem = nullptr;
+    }
+    if (s_encoder_mem)
+    {
+        heap_caps_free(s_encoder_mem);
+        s_psram_used -= (size_t)kEncoderBytes;
+        s_encoder_mem = nullptr;
+    }
+    s_vocab = {};
+}
+
+// vocab.bin: "VOCB", uint32 version = 1, uint32 n, n+1 uint32 offsets, token bytes.
+static bool loadTables(char *err, size_t errCap)
+{
+    if (s_vocab.blob) return true;
+
+    unsigned char *buf = readCardFile(kVocabPath, kVocabBytes, "vocab.bin", err, errCap);
+    if (!buf) return false;
+
+    uint32_t hdr[2];
+    memcpy(hdr, buf + 4, sizeof hdr);
+    const size_t head = 12 + ((size_t)hdr[1] + 1) * 4;
+    if (memcmp(buf, "VOCB", 4) != 0 || hdr[0] != 1 ||
+        hdr[1] <= 0 || head >= (size_t)kVocabBytes)
+    {
+        heap_caps_free(buf);
+        s_psram_used -= (size_t)kVocabBytes;
+        setErr(err, errCap, "vocab.bin is malformed");
+        return false;
+    }
+
+    s_vocab_mem = buf;
+    s_vocab.n = (int)hdr[1];
+    s_vocab.off = (const uint32_t *)(buf + 12);
+    s_vocab.blob = buf + head;
+    if (s_vocab.off[0] != 0 ||
+        (size_t)head + s_vocab.off[s_vocab.n] > (size_t)kVocabBytes)
+    {
+        freeTables();
+        setErr(err, errCap, "vocab.bin is malformed");
+        return false;
+    }
+
+    unsigned char *enc = readCardFile(kEncoderPath, kEncoderBytes, "tokenizer.bin", err, errCap);
+    if (!enc)
+    {
+        freeTables();
+        return false;
+    }
+    s_encoder_mem = enc;
+    if (bpe_tokenizer_load(s_encoder_mem, (size_t)kEncoderBytes, &s_bpe))
+    {
+        freeTables();
+        setErr(err, errCap, "tokenizer encoder load failed");
+        return false;
+    }
+    return true;
 }
 
 // Bind one QT from the current file position; optionally stage to int8 and/or
@@ -465,9 +583,9 @@ static bool loadModel(char *err, size_t errCap)
         return false;
     }
 
-    if (VOCAB_N != s_model.out_vocab)
+    if (s_vocab.n != s_model.out_vocab)
     {
-        setErr(err, errCap, "vocab.h / model mismatch");
+        setErr(err, errCap, "vocab.bin / model mismatch");
         s_file.close();
         return false;
     }
@@ -699,9 +817,9 @@ static void llm_port_deq_row(const void *tv, int r, float *out)
 static void emitTok(int tok, char *out, size_t outCap, size_t *used, Esp32AiTokenFn onToken,
              void *user)
 {
-    if (tok < 0 || tok >= VOCAB_N) return;
-    const unsigned char *bytes = VOCAB_BLOB + VOCAB_OFF[tok];
-    const int len = VOCAB_OFF[tok + 1] - VOCAB_OFF[tok];
+    if (tok < 0 || tok >= s_vocab.n) return;
+    const unsigned char *bytes = s_vocab.blob + s_vocab.off[tok];
+    const int len = (int)(s_vocab.off[tok + 1] - s_vocab.off[tok]);
     if (len <= 0) return;
     if (onToken) onToken((const char *)bytes, len, user);
     if (out && outCap && *used + 1 < outCap)
@@ -712,12 +830,17 @@ static void emitTok(int tok, char *out, size_t outCap, size_t *used, Esp32AiToke
         out[*used] = 0;
     }
 }
+bool esp32aiTablesReady(void)
+{
+    return fileSizeOk(kVocabPath, kVocabBytes) && fileSizeOk(kEncoderPath, kEncoderBytes);
+}
+
 bool esp32aiModelReady(void)
 {
     char model[96], tok[96];
     snprintf(model, sizeof model, "%s/model.bin", kDir);
     snprintf(tok, sizeof tok, "%s/tokenizer.json", kDir);
-    return fileSizeOk(model, kModelBytes) && fileSizeOk(tok, kTokBytes);
+    return fileSizeOk(model, kModelBytes) && fileSizeOk(tok, kTokBytes) && esp32aiTablesReady();
 }
 
 bool esp32aiIsLoaded(void) { return s_loaded; }
@@ -728,6 +851,7 @@ void esp32aiUnload(void)
     if (s_file) s_file.close();
     freeScratch();
     freeModelWeights();
+    freeTables();
     s_psram_used = 0;
     s_sram_used = 0;
     s_loaded = false;
@@ -753,11 +877,7 @@ bool esp32aiEnsureLoaded(char *err, size_t errCap)
     s_tok_meta = {};
     s_ple_meta = {};
 
-    if (bpe_tokenizer_load(TOKENIZER_ENCODER_ASSET, TOKENIZER_ENCODER_ASSET_SIZE, &s_bpe))
-    {
-        setErr(err, errCap, "tokenizer encoder load failed");
-        return false;
-    }
+    if (!loadTables(err, errCap)) return false;
 
     if (!loadModel(err, errCap))
     {

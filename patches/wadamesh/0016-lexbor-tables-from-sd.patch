@@ -1,0 +1,22 @@
+--- a/platformio.ini
++++ b/platformio.ini
+@@ -961,8 +961,9 @@
+   -I ../../firmware/tdeck-plus/downloader
+ 
+   ; --- Browser: HTML + basic CSS through the pinned TactileBrowser core ---
+-  ; Lexbor's legacy encoding tables are const (patches/TactileBrowser), so they
+-  ; live in flash instead of the ~760 KB of DRAM they would otherwise claim.
++  ; Lexbor's legacy encoding tables come from the SD card: multi.c is compiled
++  ; out here and firmware/tdeck-plus/browser/lexbor_enc_tables.cpp binds the
++  ; pointers to /browser/lexbor-enc.bin (patches/TactileBrowser gates them).
+   -D WADAMESH_BROWSER=1
+   -D LEXBOR_STATIC=1
+   -I ../../firmware/tdeck-plus/browser
+@@ -1039,6 +1040,7 @@
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/dom/*.c>
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/dom/interfaces/*.c>
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/*.c>
++  -<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/multi.c>
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/engine/*.c>
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/html/*.c>
+   +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/html/interfaces/*.c>

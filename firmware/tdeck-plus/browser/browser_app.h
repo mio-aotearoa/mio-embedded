@@ -25,6 +25,8 @@ class BrowserApp
     void renderPage(void);
     void setStatus(const char *msg);
     void notify(const char *msg, int ms = 2400);
+    // First use: fetch the legacy encoding tables from the release, once.
+    void pullEncTables(void);
 
     static void goCb(lv_event_t *e);
     static void taCb(lv_event_t *e);
@@ -41,4 +43,6 @@ class BrowserApp
     lv_obj_t *view_ = nullptr;
     lv_obj_t *status_ = nullptr;
     lv_timer_t *timer_ = nullptr;
+    bool encWanted_ = false;   // the table blob is not on the card yet
+    bool encStarted_ = false;  // this session already asked http_download
 };

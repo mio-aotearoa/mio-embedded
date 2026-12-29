@@ -5,7 +5,7 @@
 #   cjk14.bin        — LVGL 8 bitmap font (ASCII + kana + pinyin charset)
 #
 # Usage: scripts/ime-assets.sh
-# Publish: gh release create ime-v1 out/ime/*  (then Download presets resolve)
+# Publish: scripts/assets-release.sh (the assets workflow makes the release)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

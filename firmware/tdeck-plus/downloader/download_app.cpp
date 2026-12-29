@@ -27,6 +27,7 @@ namespace
 constexpr uint32_t kBg = 0x101418;
 constexpr const char *kGeneralDir = "/downloads";
 constexpr const char *kImeDir = "/ime";
+constexpr const char *kBrowserDir = "/browser";
 
 struct Preset
 {
@@ -35,15 +36,20 @@ struct Preset
     const char *dir;
 };
 
-// Prebuilt IME card assets (scripts/ime-assets.sh). Served from the ime-assets
-// branch (raw); same bytes can also be published as the ime-v1 GitHub Release.
+// Card assets built by scripts/assets-release.sh and published in this
+// repository's "latest" GitHub release (the old ime-assets branch is gone).
 const Preset kPresets[] = {
     {"IME: Chinese dict",
-     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/dict_pinyin.dat", kImeDir},
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/dict_pinyin.dat",
+     kImeDir},
     {"IME: Japanese SKK",
-     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/skk_mdic.bin", kImeDir},
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/skk_mdic.bin",
+     kImeDir},
     {"IME: CJK font",
-     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/cjk14.bin", kImeDir},
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/cjk14.bin", kImeDir},
+    {"Browser: legacy encodings",
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/lexbor-enc.bin",
+     kBrowserDir},
 };
 constexpr int kPresetCount = (int)(sizeof(kPresets) / sizeof(kPresets[0]));
 

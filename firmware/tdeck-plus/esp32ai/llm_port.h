@@ -10,7 +10,12 @@
 // byte sizes. EnsureLoaded stages the int8 hot set into PSRAM and leaves the
 // PLE table / token embedding on the card (per-token SD reads).
 
+// model.bin + tokenizer.json (+ the two card tables) sit on the SD card.
 bool esp32aiModelReady(void);
+
+// vocab.bin + tokenizer.bin are on the card: the token table and BPE encoder
+// that used to be compiled into flash (scripts/esp32ai-tables.py).
+bool esp32aiTablesReady(void);
 
 // Load weights + scratch. Returns false with a short reason in err (may be null).
 bool esp32aiEnsureLoaded(char *err, size_t errCap);

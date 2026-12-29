@@ -11,14 +11,20 @@ Physical-keyboard IME with dictionaries and a bitmap font on the SD card
 | `skk_mdic.bin` | Japanese kanji (SKK middle, ~210 KB) | `scripts/skk-dict.sh` |
 | `cjk14.bin` | LVGL 8 bin font, 14px/1bpp (~0.5 MB), including Japanese punctuation | `scripts/cjk-font.sh` |
 
-One-shot: `scripts/ime-assets.sh` → `out/ime/`. Publish the three files on the
-`ime-assets` orphan branch (Download presets fetch
-`raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/…`), and optionally
-also as a GitHub Release:
+One-shot: `scripts/assets-release.sh` → `out/assets/`. The GitHub workflow
+`.github/workflows/assets.yml` builds these on every push to `main` and
+republishes them as the **latest** release, so the Download presets and the
+first-use fetches resolve:
+
+```
+https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/dict_pinyin.dat
+```
+
+The `ime-assets` branch is gone. To publish by hand:
 
 ```bash
-gh release create ime-v1 out/ime/dict_pinyin.dat out/ime/skk_mdic.bin out/ime/cjk14.bin \
-  --title "IME card assets" --notes "CJK IME dictionaries + font for /ime/"
+scripts/assets-release.sh
+gh release create assets out/assets/* --latest
 ```
 
 Or copy the three files onto the card under `/ime/` over USB.

@@ -8,6 +8,10 @@
 #   vocab.h                 token id -> UTF-8 bytes (decode)
 #   tokenizer_encoder.h     BTK1 asset for runtime/bpe_tokenizer.h (encode)
 #
+# These headers are no longer compiled into the image. scripts/esp32ai-tables.py
+# turns them into the two card files the ESP-AI app downloads (vocab.bin and
+# tokenizer.bin), so about 407 KB stays out of flash.
+#
 # Requires: uv (or PYTHON with tokenizers==0.23.1), curl, shasum/sha256sum.
 set -euo pipefail
 

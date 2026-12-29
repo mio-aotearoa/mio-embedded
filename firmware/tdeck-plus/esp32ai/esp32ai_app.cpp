@@ -34,11 +34,17 @@ struct ModelFile
     const char *url;
 };
 
+// The two tables come from this repository's "latest" release (the old
+// in-flash arrays cost about 407 KB; scripts/esp32ai-tables.py builds them).
 const ModelFile kFiles[] = {
     {"model.bin", 14912348u,
      "https://huggingface.co/slvDev/esp32-ai-tinystories/resolve/main/model.bin"},
     {"tokenizer.json", 1788896u,
      "https://huggingface.co/slvDev/esp32-ai-tinystories/resolve/main/tokenizer.json"},
+    {"vocab.bin", 265816u,
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/esp32ai-vocab.bin"},
+    {"tokenizer.bin", 151140u,
+     "https://github.com/mio-aotearoa/mio-embedded/releases/latest/download/esp32ai-tokenizer.bin"},
 };
 constexpr int kFileCount = (int)(sizeof(kFiles) / sizeof(kFiles[0]));
 

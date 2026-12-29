@@ -1,0 +1,67 @@
+name: Card assets
+
+# Builds the files the T-Deck downloads on first use and republishes them as the
+# "latest" release, so these URLs always resolve:
+#   https://github.com/<owner>/<repo>/releases/latest/download/<name>
+#
+# The old ime-assets branch is gone; this release replaces it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/assets-release.sh'
+      - 'scripts/ime-assets.sh'
+      - 'scripts/pinyin-dict.sh'
+      - 'scripts/skk-dict.sh'
+      - 'scripts/cjk-font.sh'
+      - 'scripts/esp32ai-tables.py'
+      - 'scripts/lexbor-tables.py'
+      - 'firmware/tdeck-plus/esp32ai/generated/**'
+      - 'patches/TactileBrowser/**'
+      - '.github/workflows/assets.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: assets-latest
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish "latest"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # The Lexbor tables are read from the pinned TactileBrowser checkout.
+      - name: Sync third_party from flake.lock
+        run: ./scripts/patches.sh sync
+
+      - name: Build every asset
+        run: nix develop -c bash scripts/assets-release.sh
+
+      - name: Publish the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          notes="Card assets built from ${GITHUB_SHA:0:12} by .github/workflows/assets.yml."
+          if gh release view assets >/dev/null 2>&1; then
+            gh release edit assets --latest --notes "$notes"
+          else
+            gh release create assets --latest --title "Card assets (latest)" --notes "$notes"
+          fi
+          gh release upload assets out/assets/* --clobber
+
+      - name: List what the release serves
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release view assets
