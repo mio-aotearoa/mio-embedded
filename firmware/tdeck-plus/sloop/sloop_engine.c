@@ -279,6 +279,49 @@ int sloop_engine_active_voices(void)
     return n;
 }
 
+// The pitch the sounding voices settle at, in Hz (0 when none): the lowest
+// active voice's note, with its transposition and the global TUNE. The LFO's
+// vibrato and the pitch envelope are not included: they move within a cycle.
+float sloop_engine_voice_hz(void)
+{
+    const track_t *t = part();
+    int i, low = -1;
+    for (i = 0; i < NVOICE; i++) {
+        const voice_t *v = &t->v[i];
+        if (!v->active || v->stage == 4) continue;
+        if (low < 0 || v->pitch16 < t->v[low].pitch16) low = i;
+    }
+    if (low < 0) return 0.0f;
+    {
+        // TUNE is cents: 16/100 of a 1/16 semitone each. pitch_inc is SLOOP's own
+        // table (1/16 semitone to phase increment), so no note-to-Hz maths here.
+        int32_t p = t->v[low].pitch16 + song.g[G_TUNE] * 16 / 100;
+        uint32_t inc;
+        if (p < 0) p = 0;
+        if (p > 2047) p = 2047;
+        inc = pitch_inc((uint32_t)p);
+        return (float)inc * (float)SLOOP_RATE / 4294967296.0f;
+    }
+}
+
+// The pitch still moves: a voice has not reached its note, or the preset's
+// pitch envelope (ENV > PIT) is still more than a hair above zero.
+int sloop_engine_gliding(void)
+{
+    const track_t *t = part();
+    const int pit = t->p[P_ED_PIT];
+    int i;
+    for (i = 0; i < NVOICE; i++) {
+        const voice_t *v = &t->v[i];
+        if (!v->active) continue;
+        if (v->pitch_cur != v->pitch16 || v->pitch_frac) return 1;
+        if (pit > 1 || pit < -1) {
+            if (v->penv > 64 || v->penv < -64) return 1;
+        }
+    }
+    return 0;
+}
+
 void sloop_engine_note_on(int note, int velocity)
 {
     if (note < 0 || note > 127) return;

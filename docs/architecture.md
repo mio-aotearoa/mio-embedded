@@ -72,7 +72,8 @@ thin wrapper. Local changes, if any, go in `patches/OpenOSC/`.
 The ZT706S generator can also play SLOOP's engines as its Arbitrary waveform.
 `patches/OpenOSC/0003` adds a SLOOP page to the generator editor: the seven
 pure-DSP engines and their 92 factory presets. `firmware/zt706s/sloop_source.c`
-renders one cycle of the chosen preset at 220 Hz, and the generator repeats it.
+takes one cycle of the chosen preset at its own pitch, and the generator repeats
+it.
 The engines and the host are the T-Deck app's (`firmware/tdeck-plus/sloop/`),
 from the pinned `sloop-fm1` input; `patches/sloop-fm1` builds the pure-DSP
 engines only. The build wrapper generates SLOOP's tables before PlatformIO runs.

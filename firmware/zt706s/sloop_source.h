@@ -6,7 +6,8 @@
 // third_party/sloop-fm1). Its pure-DSP engines are plain C. The host that plays
 // them is firmware/tdeck-plus/sloop/sloop_engine.c: the same code this source
 // calls. Here the engines are not played live: one preset is rendered once into
-// a single cycle, and the generator plays that cycle as its Arbitrary waveform.
+// a single cycle of its own pitch, and the generator plays that cycle as its
+// Arbitrary waveform.
 //
 // The function names are C, so the C++ application can call them.
 #pragma once
@@ -25,8 +26,9 @@ const char *sloop_source_engine(unsigned index);  // "" when out of range
 const char *sloop_source_preset(unsigned index);
 
 // Render preset `index` into `codes`: 20..`maxPoints` DAC codes (0..4095) of one
-// cycle of a 220 Hz note. `points` and `rate` (S/s) are written on success, so
-// the generator repeats the table at 220 Hz. 1: rendered, 0: bad index or size.
+// cycle of a note (57), at the pitch the preset gives it. `points` and `rate`
+// (S/s) are written on success, so the generator repeats the table at that
+// pitch. 1: rendered, 0: bad index or size, or no sound.
 int sloop_source_render(unsigned index, uint16_t *codes, unsigned maxPoints, unsigned *points, uint32_t *rate);
 
 #ifdef __cplusplus

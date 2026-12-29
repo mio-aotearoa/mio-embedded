@@ -58,6 +58,13 @@ int sloop_engine_param_max_at(int engine, int index);
 int sloop_engine_param_count(void);
 void sloop_engine_set_param(int index, int value);
 
+// The pitch the sounding voices settle at, in Hz (0 when none): the lowest
+// active voice's note with its transposition and the global TUNE. The LFO's
+// vibrato and the pitch envelope are not included: they move within a cycle.
+float sloop_engine_voice_hz(void);
+// 1 while a voice still glides to its note.
+int sloop_engine_gliding(void);
+
 void sloop_engine_note_on(int note, int velocity);
 void sloop_engine_note_off(int note);
 void sloop_engine_all_off(void);

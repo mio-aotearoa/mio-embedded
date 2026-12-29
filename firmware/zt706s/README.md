@@ -25,13 +25,14 @@ upstream tree under `third_party/OpenOSC/vendor/`.
 
 The generator editor's Wave page has a **SLOOP** row (F1 WAVEFORM). It opens the
 SLOOP page: the FM-1 SLOOP's seven pure-DSP engines and their 92 factory presets
-(ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE). MENU on a preset renders one
-cycle of a 220 Hz note from that preset and loads it as the generator's
-Arbitrary waveform; the generator then repeats it at 220 Hz.
+(ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE). MENU on a preset takes one
+cycle of a note from that preset and loads it as the generator's Arbitrary
+waveform; the generator repeats it at the preset's own pitch.
 
 * The sound is SLOOP's own C (`third_party/sloop-fm1`), through the same host the
   T-Deck app uses (`firmware/tdeck-plus/sloop/`). `firmware/zt706s/sloop_source.c`
-  renders the cycle and scales it to the full code range.
+  finds the loudest part of the note, waits for a glide to end, asks the engine
+  for the pitch, takes one cycle there and scales it to the full code range.
 * `patches/OpenOSC/0003` adds the page and the load; `patches/sloop-fm1` builds
   the pure-DSP engines only (no sample ROM, no arena, no drums).
 * `firmware/zt706s/build.sh` generates SLOOP's tables into
@@ -39,9 +40,12 @@ Arbitrary waveform; the generator then repeats it at 220 Hz.
 
 Limits: the waveform lives in RAM only, like a SCPI-loaded waveform. A power-on
 starts with the saved setting, which is usually a built-in shape: choose a SLOOP
-preset again after a reset. One cycle at 220 Hz is taken from the steady state
-of a held note, so a preset with a slow attack or a long glide may show a
-shorter part of its tone. Not tried on hardware: see Status.
+preset again after a reset. One cycle is taken from the loudest part of a held
+note, so a slow attack and a glide are followed, and the pitch comes from the
+engine: a transposed preset plays at its own pitch. A glide longer than about
+0.5 s is not followed. The LFO's vibrato, the detuned voices of a pad and the
+noise engines do not fit one cycle: such a sound loops with a small step. Not
+tried on hardware: see Status.
 
 ## Outputs
 

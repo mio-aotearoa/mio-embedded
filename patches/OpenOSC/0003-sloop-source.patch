@@ -139,9 +139,9 @@ index 2685c28..6ec9e16 100644
      openGeneratorPage(Editor::Page::Parameters, Editor::Row::Program);
      return true;
  }
-+// A SLOOP preset, loaded as the generator's Arbitrary waveform: one cycle at 220 Hz,
-+// as firmware/zt706s/sloop_source.c renders it. The stage holds the codes until the
-+// commit, so the waveform in force stays while the new one is built.
++// A SLOOP preset, loaded as the generator's Arbitrary waveform: one cycle of it, at
++// its own pitch, as firmware/zt706s/sloop_source.c renders it. The stage holds the
++// codes until the commit, so the waveform in force stays while the new one is built.
 +void ApplicationController::applySloopSource(unsigned index, uint32_t now) {
 +#if OPENOSC_SLOOP
 +    auto &output = data_.generator();
