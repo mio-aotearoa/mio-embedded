@@ -58,19 +58,12 @@ Do not land pure formatting-only diffs in patches.
 * `0016-lexbor-tables-from-sd.patch` — `encoding/multi.c` out of the browser
   `build_src_filter`, since those tables now come from the card.
 * `0012-battery-saver-default.patch` — battery saver (idle light sleep) is ON by
-  default, in `cfgSetDefaults` and in the Settings wording. One-time flip of
-  older installs comes from 0018, not from a version bump.
+  default, in `cfgSetDefaults` and in the Settings wording. Existing installs
+  keep their stored value; there is no flip and no version bump.
 * `0017-time-ceiling.patch` — `ClockFloorRTC::MAX_PLAUSIBLE_EPOCH` came from
   `__DATE__`, which is 1980-01-01 in a Nix build, so the ceiling was 1983 and
   every clock set (NTP, GPS, companion) was rejected. Falls back to a fixed
   bound when the build date looks impossible.
-* `0018-config-version-upstream.patch` (**temporary**) — the config version stays
-  at upstream's 74. Earlier builds of this fork saved 75 and 76; when a loaded
-  blob has a higher number, the missed battery-saver flip is applied once, the
-  blob is rewritten with 74, and a `[PREFS] config ver …` line goes to the
-  console. A blob that is already 74 but shorter than today's `Config` came from
-  before the fork appended its byte, so it gets the same one-time battery-saver
-  flip. Drop the patch once upstream's version passes 76.
 
 ## Game engines
 
