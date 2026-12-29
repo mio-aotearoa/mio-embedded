@@ -104,8 +104,9 @@ struct KeyNote
 };
 constexpr KeyNote kKeys[] = {
     {'z', 0},  {'s', 1},  {'x', 2},  {'d', 3},  {'c', 4},  {'v', 5},  {'g', 6},  {'b', 7},
-    {'h', 8},  {'n', 9},  {'j', 10}, {'m', 11}, {',', 12}, {'l', 13}, {'.', 14}, {';', 15},
-    {'/', 16}, {'q', 12}, {'2', 13}, {'w', 14}, {'3', 15}, {'e', 16}, {'r', 17}, {'5', 18},
+    {'h', 8},  {'n', 9},  {'j', 10}, {'m', 11}, {'$', 12}, {',', 12}, {'l', 13}, {'.', 14},
+    {';', 15}, {'/', 16}, {'q', 12}, {'2', 13}, {'w', 14}, {'3', 15}, {'e', 16}, {'r', 17},
+    {'5', 18},
     {'t', 19}, {'6', 20}, {'y', 21}, {'7', 22}, {'u', 23}, {'i', 24}, {'9', 25}, {'o', 26},
     {'0', 27}, {'p', 28},
 };
@@ -466,8 +467,11 @@ void SloopApp::refresh(void)
     if (count > 0)
     {
         snprintf(buf, sizeof buf, "%s  %d", sloop_engine_param_label_at(engine_, selected_), values_[selected_]);
+        // The label keeps the TOP_MID alignment it was given in open(): LVGL moves
+        // it to the same y again when the text changes its width. Do not re-align
+        // from lv_obj_get_y(): before the first layout pass that reads 0, and the
+        // value would jump up over the preset name.
         lv_label_set_text(valueLabel_, buf);
-        lv_obj_align(valueLabel_, LV_ALIGN_TOP_MID, 0, lv_obj_get_y(valueLabel_));
     }
     lv_obj_invalidate(piano_);
 }
