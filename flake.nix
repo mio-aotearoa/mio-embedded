@@ -109,6 +109,19 @@
       url = "github:isod89/sloop-fm1";
       flake = false;
     };
+    # AMB-1: a generative ambient instrument for the same M-VAVE FM-1, built on
+    # charlesvestal/fm1-base. Its whole instrument is app/dsp/amb.c plus amb.h;
+    # this repository merges that into the SLOOP firmware as a second instrument.
+    fm1-amb = {
+      url = "github:charlesvestal/fm1-amb/v1.3.3";
+      flake = false;
+    };
+    # The FM-1 base AMB-1 builds on. Only include/fastmath.h is used here: amb.c
+    # needs its float-only maths (the FM-1 links no libm).
+    fm1-base = {
+      url = "github:charlesvestal/fm1-base/97bb325e54d1f5a2187228956a350a2416f1c9f7";
+      flake = false;
+    };
   };
 
   outputs =
@@ -134,6 +147,8 @@
       openosc,
       ruview,
       sloop-fm1,
+      fm1-amb,
+      fm1-base,
       ...
     }:
     let
@@ -190,6 +205,8 @@
               cp -r ${openosc} $out/OpenOSC
               cp -r ${ruview} $out/RuView
               cp -r ${sloop-fm1} $out/sloop-fm1
+              cp -r ${fm1-amb} $out/fm1-amb
+              cp -r ${fm1-base} $out/fm1-base
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \

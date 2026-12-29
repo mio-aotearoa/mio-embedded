@@ -50,6 +50,8 @@ EXPECTED=(
     OpenOSC
     RuView
     sloop-fm1
+    fm1-amb
+    fm1-base
 )
 
 stamp="$(python3 - "$ROOT/flake.lock" <<'PY'

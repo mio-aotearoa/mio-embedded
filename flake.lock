@@ -109,6 +109,40 @@
         "type": "github"
       }
     },
+    "fm1-amb": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795969734,
+        "narHash": "sha256-smrFsSHLqYAWHEwp0/ZLfRMCkS72Qawt/00Hkhu0PpI=",
+        "owner": "charlesvestal",
+        "repo": "fm1-amb",
+        "rev": "b552bd0b62843894b737e43c90c63b323fb409ca",
+        "type": "github"
+      },
+      "original": {
+        "owner": "charlesvestal",
+        "ref": "v1.3.3",
+        "repo": "fm1-amb",
+        "type": "github"
+      }
+    },
+    "fm1-base": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795964385,
+        "narHash": "sha256-+J2SJ+EMhQRcgF4aebBiJsMo5jMfCQsfd+2UDIskYqY=",
+        "owner": "charlesvestal",
+        "repo": "fm1-base",
+        "rev": "97bb325e54d1f5a2187228956a350a2416f1c9f7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "charlesvestal",
+        "repo": "fm1-base",
+        "rev": "97bb325e54d1f5a2187228956a350a2416f1c9f7",
+        "type": "github"
+      }
+    },
     "foa": {
       "flake": false,
       "locked": {
@@ -230,6 +264,8 @@
         "esp32-drop": "esp32-drop",
         "esp32-photoframe": "esp32-photoframe",
         "esp32s3-arcade-3d": "esp32s3-arcade-3d",
+        "fm1-amb": "fm1-amb",
+        "fm1-base": "fm1-base",
         "foa": "foa",
         "lexbor": "lexbor",
         "lvgl": "lvgl",
