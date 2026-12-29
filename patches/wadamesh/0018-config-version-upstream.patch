@@ -1,0 +1,26 @@
+diff --git a/src/helpers/esp32/TouchPrefsStore.cpp b/src/helpers/esp32/TouchPrefsStore.cpp
+index 8db0c9f..8729d64 100644
+--- a/src/helpers/esp32/TouchPrefsStore.cpp
++++ b/src/helpers/esp32/TouchPrefsStore.cpp
+@@ -422,6 +422,21 @@ static void cfgLoadOrMigrate() {
+         s_cfg.magic = TOUCH_CFG_MAGIC;
+         cfgFlush();                // rewrite with new fields defaulted-in
+       }
++      // TEMPORARY fork migration. Upstream owns CURRENT_VERSION, and this firmware
++      // used to bump it on its own: 75 for the Wi-Fi-off-on-battery byte, 76 for the
++      // battery-saver default. Those builds wrote a blob this one still understands,
++      // but the higher number would block every later upstream migration (`< 76`,
++      // `< 77`, ...), so a higher stored version is folded back down: the one flip
++      // such a blob may have missed is applied, and the blob is written again with
++      // our (= upstream's) number. Remove this block once upstream passes 76.
++      if (stored_version > TOUCH_CFG_VER && stored_version <= 76) {
++        Serial.printf("[PREFS] config ver %u is higher than %u; folding to the upstream value\n",
++                      (unsigned)stored_version, (unsigned)TOUCH_CFG_VER);
++        if (stored_version < 76) s_cfg.sleep_idle = 1;   // battery-saver default, once
++        s_cfg.ver = TOUCH_CFG_VER;
++        s_cfg.magic = TOUCH_CFG_MAGIC;
++        cfgFlush();
++      }
+       s_cfg_loaded = true;
+       return;
+     }

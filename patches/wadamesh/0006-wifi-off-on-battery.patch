@@ -1,20 +1,8 @@
 diff --git a/src/helpers/esp32/TouchPrefsSchema.h b/src/helpers/esp32/TouchPrefsSchema.h
-index 6868e59..a0c2e6c 100644
+index 6868e59..1a06dce 100644
 --- a/src/helpers/esp32/TouchPrefsSchema.h
 +++ b/src/helpers/esp32/TouchPrefsSchema.h
-@@ -8,8 +8,10 @@
- 
- namespace TouchPrefsSchema {
- 
-+// v75 appends wifi_off_batt after spell_check; the fork's previous v74 field
-+// and upstream's v74 spell_check share a version, so this pin must be distinct.
- static constexpr uint16_t MAGIC = 0x5743;   // 'WC' (WadaCfg)
--static constexpr uint8_t CURRENT_VERSION = 74;   // v49: fem_lna default flip on the V4-R8; v50: map tile z/x/y line off by default (no new fields); v51: console_mode (boot into the text console; new trailing field, default OFF); v52: console_monitor (show incoming messages in the console, default ON); v54: boot_wifi_time + boot_wifi_open (cold-boot saved-Wi-Fi time sync, #383; both OFF); v55: loud_alerts (resonant-pitch chime, #388; OFF); v56: theme_mode (Night/Day, with high-contrast variants, #296/#544; default Night); v57: gps_fuzz_m (displace the advertised position, #399; 0 = off); v58: Attaky notification blink enable + room/DM color indexes (#423); v59: telem_loc_exact (answer position requests from chosen contacts with the REAL fix instead of the advert displacement; 0 = keep it displaced); v60: home_key_keeps_drawer (#491; default OFF); v61: ble_kbd_* (Bluetooth serves a keyboard instead of the phone app, its layout and the paired keyboard; default phone app); v62: ble_kbd_back (a second key that acts as Back; 0 = only Esc); v63: V4-R8 ui_scale reset before exposing font-only presets (#536); v64: report_ping + report_done_n (beta test reports: the opt-in install count and the tag this device already reported on; both default 0); v65: ThinkNode M9 ui_scale reset before exposing font-only presets, the same one-time correction v63 made for the V4-R8 (no new field); v66: condense_nav (landscape nav rail + icon-only Home launchers, #592; default OFF); v67: T-Pager keyboard navigation (#591): kbd_nav ON and its own key bindings, a one-time reset on that board only (no new field); v68: Attaky Orientation setting: ui_rotation reset once to its landscape default, on that board only (no new field); v69: T-Deck trackball mode: tb_nav holds 0 cursor / 1 D-pad nav / 2 scroll, and scroll is the T-Deck default (a one-time flip of cursor installs; no new field); v70: T-Deck ui_scale reset before exposing the font-only text sizes, as v63/v65 did for the V4-R8 and M9 (no new field); v71: Wio Tracker L2 and CrowPanel P4 10.1 Orientation setting: ui_rotation reset once to their landscape default, on those boards only (no new field); v72: ct_purge_on + ct_purge_days (remove contacts not heard from in N days, favourites kept, #719; OFF, 30 days); v73: chats_unread_only (the Chats "U" (unread only) chip, #824; OFF); v74: spell_check (English spell suggestions above the composer; default ON)
-+static constexpr uint8_t CURRENT_VERSION = 75;   // v49: fem_lna default flip on the V4-R8; v50: map tile z/x/y line off by default (no new fields); v51: console_mode (boot into the text console; new trailing field, default OFF); v52: console_monitor (show incoming messages in the console, default ON); v54: boot_wifi_time + boot_wifi_open (cold-boot saved-Wi-Fi time sync, #383; both OFF); v55: loud_alerts (resonant-pitch chime, #388; OFF); v56: theme_mode (Night/Day, with high-contrast variants, #296/#544; default Night); v57: gps_fuzz_m (displace the advertised position, #399; 0 = off); v58: Attaky notification blink enable + room/DM color indexes (#423); v59: telem_loc_exact (answer position requests from chosen contacts with the REAL fix instead of the advert displacement; 0 = keep it displaced); v60: home_key_keeps_drawer (#491; default OFF); v61: ble_kbd_* (Bluetooth serves a keyboard instead of the phone app, its layout and the paired keyboard; default phone app); v62: ble_kbd_back (a second key that acts as Back; 0 = only Esc); v63: V4-R8 ui_scale reset before exposing font-only presets (#536); v64: report_ping + report_done_n (beta test reports: the opt-in install count and the tag this device already reported on; both default 0); v65: ThinkNode M9 ui_scale reset before exposing font-only presets, the same one-time correction v63 made for the V4-R8 (no new field); v66: condense_nav (landscape nav rail + icon-only Home launchers, #592; default OFF); v67: T-Pager keyboard navigation (#591): kbd_nav ON and its own key bindings, a one-time reset on that board only (no new field); v68: Attaky Orientation setting: ui_rotation reset once to its landscape default, on that board only (no new field); v69: T-Deck trackball mode: tb_nav holds 0 cursor / 1 D-pad nav / 2 scroll, and scroll is the T-Deck default (a one-time flip of cursor installs; no new field); v70: T-Deck ui_scale reset before exposing the font-only text sizes, as v63/v65 did for the V4-R8 and M9 (no new field); v71: Wio Tracker L2 and CrowPanel P4 10.1 Orientation setting: ui_rotation reset once to their landscape default, on those boards only (no new field); v72: ct_purge_on + ct_purge_days (remove contacts not heard from in N days, favourites kept, #719; OFF, 30 days); v73: chats_unread_only (the Chats "U" (unread only) chip, #824; OFF); v74: spell_check (English spell suggestions above the composer; default ON)
- static constexpr uint8_t BROKEN_MID_INSERT_VERSION = 44;
- 
- // Persisted byte layout. New fields must be appended at the end: older blobs
-@@ -151,6 +153,10 @@ struct __attribute__((packed)) Config {
+@@ -151,6 +151,10 @@ struct __attribute__((packed)) Config {
    uint8_t  chats_unread_only;
    // v74: English spell suggestions over the compose field (ui-touch/spell.h).
    uint8_t  spell_check;
@@ -25,7 +13,7 @@ index 6868e59..a0c2e6c 100644
  };
  
  static constexpr size_t HEADER_SIZE = offsetof(Config, bright);
-@@ -166,8 +172,11 @@ static_assert(offsetof(Config, web_mirror) == offsetof(Config, rx_queue) + sizeo
+@@ -166,8 +170,11 @@ static_assert(offsetof(Config, web_mirror) == offsetof(Config, rx_queue) + sizeo
  // whichever board is using the file backend. 163 bytes today.
  static_assert(sizeof(Config) <= 2048,
                "Config exceeds the SdNvsPrefs value cap; prefs would silently stop saving");
@@ -39,26 +27,18 @@ index 6868e59..a0c2e6c 100644
                    offsetof(Config, chats_unread_only) + sizeof(Config::chats_unread_only),
                "spell_check must follow chats_unread_only");
 diff --git a/src/helpers/esp32/TouchPrefsStore.cpp b/src/helpers/esp32/TouchPrefsStore.cpp
-index ec6b32c..2639888 100644
+index ec6b32c..dd0249d 100644
 --- a/src/helpers/esp32/TouchPrefsStore.cpp
 +++ b/src/helpers/esp32/TouchPrefsStore.cpp
 @@ -180,6 +180,7 @@ static void cfgSetDefaults(TouchCfg& c) {
    c.ct_purge_on       = 0;      // OFF: contacts stay until deleted (v72, #719)
    c.ct_purge_days     = TOUCH_CT_PURGE_DEFAULT_DAYS;
    c.chats_unread_only = 0;      // OFF: Chats lists every thread (v73, #824)
-+  c.wifi_off_batt     = 1;      // ON: Wi-Fi off while unplugged (v75); Settings can disable
++  c.wifi_off_batt     = 1;      // ON: Wi-Fi off while unplugged; Settings can disable
    c.report_done_n     = 0;      // no beta reported on yet
    c.spell_check       = 1;      // ON: spell suggestions over the composer (v74)
    c.boot_advert       = 0;      // OFF: no automatic advert on boot — opt-in (#76)
-@@ -347,6 +348,7 @@ static void cfgLoadOrMigrate() {
-         }
-         if (stored_version < 73) s_cfg.chats_unread_only = 0;   // v73 new trailing field: never stored before
-         if (stored_version < 74) s_cfg.spell_check = 1;   // v74 trailing field: suggestions on
-+        if (stored_version < 75) s_cfg.wifi_off_batt = 1;   // v75 trailing field: off-unplugged on
-         if (stored_version < 29 && s_cfg.ui_scale == 0) s_cfg.ui_scale = 1;   // bump old 100% default -> Large (150%)
-         if (stored_version < 30) s_cfg.boot_advert = 0;   // #76 new trailing field: advert-on-boot off by default
-         // v51 new trailing field. Anything older than 51 never stored it, so it
-@@ -1625,6 +1627,20 @@ bool touchPrefsSetChatsUnreadMode(uint8_t mode) {
+@@ -1625,6 +1626,20 @@ bool touchPrefsSetChatsUnreadMode(uint8_t mode) {
    s_cfg.chats_unread_only = mode <= TOUCH_CHATS_UNREPLIED ? mode : TOUCH_CHATS_ALL;
    return cfgFlush();
  }
@@ -268,7 +248,7 @@ index 7c0a5cd..96cfa2e 100644
    tileWorkerKick();   // Pager: the net worker is a job; post it when there's work
  #endif
 diff --git a/test/test_touch_prefs_schema.cpp b/test/test_touch_prefs_schema.cpp
-index 78d6242..ff81dbc 100644
+index 78d6242..9bee8d1 100644
 --- a/test/test_touch_prefs_schema.cpp
 +++ b/test/test_touch_prefs_schema.cpp
 @@ -141,7 +141,7 @@ int main() {
@@ -347,16 +327,17 @@ index 78d6242..ff81dbc 100644
    Config v72 = safeDefaults();
    v72.ver = 72;
    v72.ct_purge_on = 1;
-@@ -394,26 +394,45 @@ int main() {
+@@ -394,26 +394,47 @@ int main() {
    assert(migrated.ct_purge_days == 7);
    assert(migrated.chats_unread_only == 0);
  
 -  // v74 appends spell_check. A v73 blob keeps everything it stored, the unread
 -  // filter included; the switch keeps the current default (on) instead of whatever
 -  // byte followed the blob.
-+  // v74 appends spell_check and v75 appends the Wi-Fi-off-on-battery switch. A v73
-+  // blob keeps everything it stored, the unread filter included; both new trailing
-+  // switches retain their safe defaults instead of inheriting whatever bytes followed.
++  // v74 appends spell_check and this fork appends the Wi-Fi-off-on-battery switch
++  // behind it without a version bump. A v73 blob keeps everything it stored, the
++  // unread filter included; both trailing switches keep their safe defaults instead
++  // of inheriting whatever bytes followed.
    constexpr size_t v73_size = offsetof(Config, spell_check);
 -  static_assert(v73_size + sizeof(Config::spell_check) == sizeof(Config),
 -                "v73 is the current layout minus the spell check switch");
@@ -383,8 +364,9 @@ index 78d6242..ff81dbc 100644
 +  assert(migrated.spell_check == 0);
 +  assert(migrated.wifi_off_batt == 0);
 +
-+  // v75 appends wifi_off_batt. A v74 blob keeps the spell switch it stored; the
-+  // battery preference stays at its safe default instead of inheriting the next byte.
++  // A v74 blob (the same version this fork now writes) keeps the spell switch it
++  // stored; the fork's battery byte stays at its default instead of taking the next
++  // byte of anything else.
 +  constexpr size_t v74_size = offsetof(Config, wifi_off_batt);
 +  static_assert(v74_size + sizeof(Config::wifi_off_batt) == sizeof(Config),
 +                "v74 is the current layout minus the Wi-Fi battery switch");

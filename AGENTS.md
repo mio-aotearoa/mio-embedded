@@ -41,6 +41,13 @@ When adding or changing firmware apps:
    diffs. Rebase with `scripts/patches.sh`; keep series slim. When editing
    `.nix` files, run **nixfmt** in general — that rule can relax when a more
    important goal conflicts (e.g. keeping a patch free of format-only noise).
+9. **Do not bump a stored config version unless the user authorizes it.** Leave
+   `TouchPrefsSchema::CURRENT_VERSION` and similar upstream version numbers at
+   the value the pinned upstream revision uses. A fork that writes a higher
+   number blocks the upstream migrations that come after it. Append a field and
+   set its default in `cfgSetDefaults` instead. If you must cross that line, ask
+   first and add a temporary migration that folds the higher stored value back
+   to the upstream number (see `patches/wadamesh/0018-config-version-upstream.patch`).
 
 ## App map (expected reuse)
 

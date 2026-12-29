@@ -44,7 +44,9 @@ Do not land pure formatting-only diffs in patches.
   the deferred format applying the chosen option.
 * `0006-wifi-off-on-battery.patch` — Settings → Battery → “Wi‑Fi off on battery”
   (default on). Runtime hold gates `wifiConfigWantsWifi()`; USB clears it, and
-  `test/test_touch_prefs_schema.cpp` covers the new trailing field.
+  `test/test_touch_prefs_schema.cpp` covers the new trailing field. The field is
+  appended without a `CURRENT_VERSION` bump: it defaults in `cfgSetDefaults`, so
+  an older blob simply keeps the default.
 
 * **0007-boot-prefs** opens preference snapshots directly, avoiding a second file open and close during startup.
 * `0011-manual-time-sync.patch` — Settings → “Sync clock from internet (Wi‑Fi)”
@@ -55,10 +57,18 @@ Do not land pure formatting-only diffs in patches.
   239 KB of the app slot.
 * `0016-lexbor-tables-from-sd.patch` — `encoding/multi.c` out of the browser
   `build_src_filter`, since those tables now come from the card.
+* `0012-battery-saver-default.patch` — battery saver (idle light sleep) is ON by
+  default, in `cfgSetDefaults` and in the Settings wording. One-time flip of
+  older installs comes from 0018, not from a version bump.
 * `0017-time-ceiling.patch` — `ClockFloorRTC::MAX_PLAUSIBLE_EPOCH` came from
   `__DATE__`, which is 1980-01-01 in a Nix build, so the ceiling was 1983 and
   every clock set (NTP, GPS, companion) was rejected. Falls back to a fixed
   bound when the build date looks impossible.
+* `0018-config-version-upstream.patch` (**temporary**) — the config version stays
+  at upstream's 74. Earlier builds of this fork saved 75 and 76; when a loaded
+  blob has a higher number, the missed battery-saver flip is applied once, the
+  blob is rewritten with 74, and a `[PREFS] config ver …` line goes to the
+  console. Drop the patch once upstream's version passes 76.
 
 ## Game engines
 
