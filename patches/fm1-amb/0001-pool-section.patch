@@ -1,0 +1,16 @@
+diff --git a/app/dsp/amb.c b/app/dsp/amb.c
+index d457e0d..696af46 100644
+--- a/app/dsp/amb.c
++++ b/app/dsp/amb.c
+@@ -7,7 +7,10 @@
+ #if defined EN_HOST || defined PLAT_HOST
+ #define EN_POOL
+ #else
+-#define EN_POOL __attribute__((section(".pool")))
++#ifndef EN_POOL_SECTION                  /* a host that places it elsewhere (the FM-1's merge: app.ld) */
++#define EN_POOL_SECTION ".pool"
++#endif
++#define EN_POOL __attribute__((section(EN_POOL_SECTION)))
+ #endif
+ #define BARRIER() __asm__ volatile("" ::: "memory")
+ 

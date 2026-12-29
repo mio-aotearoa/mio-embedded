@@ -57,6 +57,7 @@ When adding or changing firmware apps:
 | OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
 | SLOOP app (T-Deck) | FM-1 pure-DSP engines (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE), `voice.c` and `params.c` compiled from the `sloop-fm1` flake input (`FELUCCA_SUBSET`, `patches/sloop-fm1/`); `common/speaker_i2s` |
 | ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/` |
+| FM-1 SLOOP | `sloop-fm1` + `fm1-amb` / `fm1-base` inputs; AMB-1 host in `amb_mode.c`; `-Oz` and the pool overlay in `patches/sloop-fm1-amb/` |
 | SLOOP (FM-1) | `sloop-fm1` flake input (`third_party/sloop-fm1`); thin wrapper in `firmware/sloop-fm1/`; JieLi toolchain + 3 AC79 SDK files fetched to `.toolchains/fm1/` |
 
 ## Docs

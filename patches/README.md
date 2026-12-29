@@ -81,5 +81,14 @@ Do not land pure formatting-only diffs in patches.
   `LLM_Q8_ACT_BUF`, so the port supplies the quantised activation buffer: one
   4 KB buffer serves `matvec_q8` and the port's dual-core matvec, not two
   (4 KB less RAM).
+* **fm1-amb** — `0001` `EN_POOL_SECTION` in `app/dsp/amb.c`: the working-memory
+  section name can be set at compile time, so the FM-1 merge overlays it on
+  SLOOP's pool.
+* **sloop-fm1-amb** (`dir` = `sloop-fm1`) — `0001` `-Oz` (13 KB less flash) and
+  AMB-1 compiled (`-mfprev1`) and linked when `build/amb/amb.c` is staged, with
+  `.ambpool` on `.pool`'s address in `app.ld`; `0002` the AMB-1 instrument:
+  `amb_mode.c/.h` (screen, panel keys, USB MIDI out), audio ISR branch, panel
+  input branch. SLOOP keeps all its functions (the FM-1 build only; the T-Deck
+  app still uses `sloop-fm1` `0001` alone).
 * **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
   `theme_defaults.cpp`); the ZT706S default UI colours.

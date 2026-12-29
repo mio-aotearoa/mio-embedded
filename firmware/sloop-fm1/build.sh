@@ -89,6 +89,22 @@ export AC79_SDK
 echo "==> sloop-fm1 rev: $(python3 -c 'import json; print(json.load(open("flake.lock"))["nodes"]["sloop-fm1"]["locked"]["rev"])')"
 echo "==> JieLi toolchain: $JIELI_TOOLCHAIN"
 echo "==> AC79 SDK files: $AC79_SDK"
+
+# ---- AMB-1 as the second instrument (flake inputs fm1-amb + fm1-base)
+# SLOOP keeps every function: build.py compiles it with -Oz (13 KB less flash), links amb.o, and app.ld
+# puts AMB-1's 262 KB of working memory on .pool's address (one instrument plays at a time).
+AMB_SRC="$ROOT/third_party/fm1-amb"
+BASE_SRC="$ROOT/third_party/fm1-base"
+[ -f "$AMB_SRC/app/dsp/amb.c" ] || die "third_party/fm1-amb is missing; run: ./scripts/sync-third-party.sh"
+[ -f "$BASE_SRC/include/fastmath.h" ] || die "third_party/fm1-base is missing; run: ./scripts/sync-third-party.sh"
+if [ "${SLOOP_SKIP_PATCHES:-0}" != 1 ]; then
+    ./scripts/patches.sh apply fm1-amb sloop-fm1-amb >/dev/null
+fi
+# build.py compiles build/amb/amb.c and links amb.o: stage the pinned sources there (build/ is scratch)
+mkdir -p "$SRC/build/amb"
+cp "$AMB_SRC/app/dsp/amb.c" "$AMB_SRC/app/dsp/amb.h" "$BASE_SRC/include/fastmath.h" "$SRC/build/amb/"
+echo "==> AMB-1: third_party/fm1-amb (MPL-2.0), staged in build/amb"
+
 echo "==> building in $SRC"
 
 # Upstream's scripts carry no exec bit in git (mode 100644), so run them with sh.

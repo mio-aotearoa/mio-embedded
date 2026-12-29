@@ -43,6 +43,49 @@ In `third_party/sloop-fm1/build/`:
 * `felucca.fwsc` — the installable package (app + loader), named
   `felucca-X.Y.fwsc` for a release build.
 
+## AMB-1 as the second instrument
+
+The FM-1 image also carries **AMB-1** (`charlesvestal/fm1-amb` v1.3.3, flake
+input `fm1-amb`, MPL-2.0; source in `third_party/fm1-amb`). It is a generative
+ambient instrument: four pad voices, four bell tape loops, a bass, a pulse,
+a plate reverb and a tape echo. SLOOP keeps every function; nothing is cut.
+
+How the two fit in one image (numbers from the build):
+
+* **Flash.** SLOOP is compiled with `-Oz` instead of `-Os`: 13.3 KB less. AMB-1
+  is compiled separately with the AC79 float unit (`-mfprev1`, 16.7 KB of
+  code). The image is 575,888 B, inside the 581 KB XIP region.
+* **RAM.** AMB-1's 26 KB of statics add to SLOOP's: 86,308 B of 98,304 B.
+* **Pool.** AMB-1's 262 KB of working buffers (`.ambpool`) sit on SLOOP's
+  `.pool` address (0x01C20000). Only one instrument plays at a time. AMB-1
+  overwrites SLOOP's pool, so giving the machine back to SLOOP saves the
+  project and restarts the chip (about one second). SLOOP then boots clean.
+
+### Panel, AMB-1 mode
+
+Hold **ENV** for 1.2 s while stopped: the machine goes to AMB-1. The screen
+shows the piece, the chord, the root and mode, and the four layer levels.
+
+| Control | Action |
+|---|---|
+| KNOB 1..4 | PAD, BELLS, BASS, PULSE level |
+| PLAY | play / rest |
+| SCALE | next piece (8 pieces) |
+| SAVE | new garden for the same piece |
+| OCT- | freeze the chord |
+| OCT+ | next chord now |
+| ARP | new seed |
+| ALGORITHM (turn) | next chord now |
+| REC, or ENV held 1.2 s | back to SLOOP |
+
+The MASTER knob is the output level. AMB-1's MIDI out goes to the USB MIDI
+port.
+
+Patch series: `patches/fm1-amb/0001` (pool section name can be set at compile
+time) and `patches/sloop-fm1-amb/` (`0001` `-Oz` + AMB build and link, `0002`
+the instrument's screen, keys and audio path). The build wrapper applies both
+and stages the sources in `build/amb`.
+
 ## Install
 
 Put the `.fwsc` on the FM-1 with the Python installer, or with the web
