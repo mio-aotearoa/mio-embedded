@@ -39,7 +39,8 @@ echo "==> OpenOSC rev: $rev (flake.lock)"
 
 if [ -f patches/OpenOSC/series ]; then
     echo "==> step: apply the OpenOSC series"
-    ./scripts/patches.sh apply OpenOSC
+    # sloop-fm1's subset patch: the generator source builds the pure-DSP engines only
+    ./scripts/patches.sh apply OpenOSC sloop-fm1
 fi
 
 # One core dir for every PlatformIO build in this repo.
@@ -54,6 +55,11 @@ env_args=()
 for env in "${ENVS[@]}"; do
     env_args+=(-e "$env")
 done
+
+# SLOOP's fixed-point tables for the generator source (firmware/zt706s/sloop_source.c).
+echo "==> SLOOP tables: build/zt706s/sloop/felucca_tables.h"
+mkdir -p "$ROOT/build/zt706s/sloop"
+python3 third_party/sloop-fm1/tools/gen_tables.py build/zt706s/sloop/felucca_tables.h
 
 echo "==> PlatformIO core dir: $PLATFORMIO_CORE_DIR"
 echo "==> building ${ENVS[*]} in third_party/OpenOSC"

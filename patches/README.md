@@ -91,4 +91,8 @@ Do not land pure formatting-only diffs in patches.
   input branch. SLOOP keeps all its functions (the FM-1 build only; the T-Deck
   app still uses `sloop-fm1` `0001` alone).
 * **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
-  `theme_defaults.cpp`); the ZT706S default UI colours.
+  `theme_defaults.cpp`); the ZT706S default UI colours. `0002` the Daylight blush
+  palette. `0003` SLOOP's engine presets as a generator source: a page in the
+  generator editor and the load into the Arbitrary waveform (`OPENOSC_SLOOP`,
+  zt706s_firmware only). The host and engines are `firmware/zt706s/sloop_source.c`
+  and the T-Deck app's, from `patches/sloop-fm1`.
