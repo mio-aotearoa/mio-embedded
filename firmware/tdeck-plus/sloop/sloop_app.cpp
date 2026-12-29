@@ -105,7 +105,7 @@ struct KeyNote
 constexpr KeyNote kKeys[] = {
     {'z', 0},  {'s', 1},  {'x', 2},  {'d', 3},  {'c', 4},  {'v', 5},  {'g', 6},  {'b', 7},
     {'h', 8},  {'n', 9},  {'j', 10}, {'m', 11}, {'$', 12}, {',', 12}, {'l', 13}, {'.', 14},
-    {';', 15}, {'/', 16}, {'\b', 17}, {'\r', 18}, {'q', 12}, {'2', 13}, {'w', 14},
+    {';', 15}, {'/', 16}, {'\r', 13}, {'\b', 14}, {'q', 12}, {'2', 13}, {'w', 14},
     {'3', 15}, {'e', 16}, {'r', 17}, {'5', 18},
     {'t', 19}, {'6', 20}, {'y', 21}, {'7', 22}, {'u', 23}, {'i', 24}, {'9', 25}, {'o', 26},
     {'0', 27}, {'p', 28},
@@ -547,7 +547,11 @@ void SloopApp::key(uint32_t k)
     // the note holds until it. Until the first release arrives (and always on an
     // older controller, which sends only characters) a press is one note of
     // kKeyGateMs.
-    const uint32_t until = app->kbdReleases_ ? 0x7FFFFFFFu : lv_tick_get() + kKeyGateMs;
+    // Enter (right of $) and Backspace (right of L) are the keyboard's action
+    // keys: on some controllers they do not report their release, so a note
+    // would hold for ever. They always take the fixed gate.
+    const bool gateOnly = k == '\r' || k == '\n' || k == '\b';
+    const uint32_t until = (app->kbdReleases_ && !gateOnly) ? 0x7FFFFFFFu : lv_tick_get() + kKeyGateMs;
     for (int i = 0; i < 8; i++)
     {
         if (app->kbdNote_[i] != note) continue;
