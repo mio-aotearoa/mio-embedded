@@ -1,8 +1,8 @@
 diff --git a/src/helpers/esp32/TouchPrefsStore.cpp b/src/helpers/esp32/TouchPrefsStore.cpp
-index 8db0c9f..8729d64 100644
+index 8db0c9f..94a39cd 100644
 --- a/src/helpers/esp32/TouchPrefsStore.cpp
 +++ b/src/helpers/esp32/TouchPrefsStore.cpp
-@@ -422,6 +422,21 @@ static void cfgLoadOrMigrate() {
+@@ -422,6 +422,29 @@ static void cfgLoadOrMigrate() {
          s_cfg.magic = TOUCH_CFG_MAGIC;
          cfgFlush();                // rewrite with new fields defaulted-in
        }
@@ -18,6 +18,14 @@ index 8db0c9f..8729d64 100644
 +                      (unsigned)stored_version, (unsigned)TOUCH_CFG_VER);
 +        if (stored_version < 76) s_cfg.sleep_idle = 1;   // battery-saver default, once
 +        s_cfg.ver = TOUCH_CFG_VER;
++        s_cfg.magic = TOUCH_CFG_MAGIC;
++        cfgFlush();
++      } else if (stored_version == TOUCH_CFG_VER && n < sizeof(TouchCfg)) {
++        // A blob shorter than today's Config was written before this fork appended
++        // wifi_off_batt, so it never saw the battery-saver default either. Apply it
++        // once and rewrite: the longer blob written here cannot match this test, so
++        // a later OFF choice by the user sticks.
++        s_cfg.sleep_idle = 1;
 +        s_cfg.magic = TOUCH_CFG_MAGIC;
 +        cfgFlush();
 +      }

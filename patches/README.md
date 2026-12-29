@@ -68,7 +68,9 @@ Do not land pure formatting-only diffs in patches.
   at upstream's 74. Earlier builds of this fork saved 75 and 76; when a loaded
   blob has a higher number, the missed battery-saver flip is applied once, the
   blob is rewritten with 74, and a `[PREFS] config ver …` line goes to the
-  console. Drop the patch once upstream's version passes 76.
+  console. A blob that is already 74 but shorter than today's `Config` came from
+  before the fork appended its byte, so it gets the same one-time battery-saver
+  flip. Drop the patch once upstream's version passes 76.
 
 ## Game engines
 
