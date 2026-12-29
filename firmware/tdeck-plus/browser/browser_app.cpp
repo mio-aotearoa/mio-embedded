@@ -270,7 +270,7 @@ bool BrowserApp::open(void)
     }
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Browser"));
-    appPageBegin(barTitle_, &BrowserApp::dismiss);
+    appPageBeginSlim(barTitle_, &BrowserApp::dismiss);  // as the SLOOP page: one row, "< Browser"
 
     lexborUsePsram();
     if (!tactilebrowser_core_init())
@@ -283,8 +283,7 @@ bool BrowserApp::open(void)
     }
     tactilebrowser_set_renderer(&s_iface);
 
-    // The tall "< Browser" bar is two rows high while the root starts one row
-    // down, so its lower row covers the top of the page: lay out below it.
+    // The one-row "< Browser" bar sits above the root: lay out below it.
     const lv_coord_t top = appPageBarCover() + 2;
 
     ta_ = lv_textarea_create(root_);

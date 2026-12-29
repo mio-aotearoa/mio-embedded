@@ -108,11 +108,10 @@ bool PeriodicApp::open(void)
     if (!root_) return false;
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Periodic Table"));
-    appPageBegin(barTitle_, &PeriodicApp::dismiss);
+    appPageBeginSlim(barTitle_, &PeriodicApp::dismiss);  // one row, "< Periodic Table"
 
-    // The tall "< Periodic Table" bar overlaps the top of the root, and ten
-    // full-height rows no longer fit below it: squeeze the rows into the room
-    // that is left and keep the detail line on screen.
+    // The one-row bar sits above the root: fit the ten rows into the room left
+    // and keep the detail line on screen.
     const lv_coord_t bar = appPageBarCover();
     cellH_ = (lv_coord_t)((h - bar - 34) / kRows);
     if (cellH_ > kCellH) cellH_ = kCellH;
@@ -202,9 +201,9 @@ void PeriodicApp::drawCb(lv_event_t *e)
             const int z = chem::TABLE_LAYOUT[row][col];
             if (z < 1) continue;
 
-            lv_area_t cell = {ox + col * kCellW, oy + row * app->cellH_,
-                              ox + col * kCellW + kCellW - 1,
-                              oy + row * app->cellH_ + app->cellH_ - 1};
+            const lv_coord_t cellY = (lv_coord_t)(oy + row * app->cellH_);
+            const lv_coord_t cellX = (lv_coord_t)(ox + col * kCellW);
+            lv_area_t cell = {cellX, cellY, (lv_coord_t)(cellX + kCellW - 1), (lv_coord_t)(cellY + app->cellH_ - 1)};
             if (cell.x2 < clip->x1 || cell.x1 > clip->x2 ||
                 cell.y2 < clip->y1 || cell.y1 > clip->y2)
             {

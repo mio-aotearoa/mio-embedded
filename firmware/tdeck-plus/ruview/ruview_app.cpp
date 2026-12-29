@@ -58,7 +58,7 @@ bool RuViewApp::open(void)
     if (!root_) return false;
 
     static char title[] = "RuView CSI";
-    appPageBegin(title, &RuViewApp::dismiss);
+    appPageBeginSlim(title, &RuViewApp::dismiss);  // as the SLOOP page: one row, "< RuView CSI"
 
     const lv_coord_t w = lv_disp_get_hor_res(nullptr);
     lv_coord_t y = appPageBarCover() + 8;

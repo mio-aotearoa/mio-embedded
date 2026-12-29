@@ -104,9 +104,9 @@ bool DownloadApp::open(void)
     if (!root_) return false;
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Download"));
-    appPageBegin(barTitle_, &DownloadApp::dismiss);
+    appPageBeginSlim(barTitle_, &DownloadApp::dismiss);  // as the SLOOP page: one row, "< Download"
 
-    // The tall "< Download" bar overlaps the top of the root (see AppPage.h).
+    // The one-row "< Download" bar sits above the root.
     const lv_coord_t bar = appPageBarCover();
 
     ta_ = lv_textarea_create(root_);

@@ -306,9 +306,9 @@ bool KiwixApp::open(void)
     // AppPage keeps the bar title by pointer while the page is up, so it must
     // own its storage (TR() may return a recycled ring buffer).
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("Kiwix"));
-    appPageBegin(barTitle_, &KiwixApp::dismiss);
+    appPageBeginSlim(barTitle_, &KiwixApp::dismiss);  // as the SLOOP page: one row, "< Kiwix"
 
-    // The tall "< Kiwix" bar overlaps the top of the root; start below it.
+    // The one-row "< Kiwix" bar sits above the root: start below it.
     const lv_coord_t bar = appPageBarCover();
 
     search_ = lv_textarea_create(root_);

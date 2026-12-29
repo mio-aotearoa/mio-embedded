@@ -66,7 +66,7 @@ bool LocalSendApp::open(void)
     if (!root_) return false;
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("LocalSend"));
-    appPageBegin(barTitle_, &LocalSendApp::dismiss);
+    appPageBeginSlim(barTitle_, &LocalSendApp::dismiss);  // as the SLOOP page: one row, "< LocalSend"
 
     const lv_coord_t bar = appPageBarCover();
 

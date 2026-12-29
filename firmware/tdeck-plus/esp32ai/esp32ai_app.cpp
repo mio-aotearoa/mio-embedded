@@ -117,7 +117,7 @@ bool Esp32AiApp::open(void)
     }
 
     snprintf(barTitle_, sizeof barTitle_, "%s", TR("ESP-AI"));
-    appPageBegin(barTitle_, &Esp32AiApp::dismiss);
+    appPageBeginSlim(barTitle_, &Esp32AiApp::dismiss);  // as the SLOOP page: one row, "< ESP-AI"
 
     const lv_coord_t bar = appPageBarCover();
 
