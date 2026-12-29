@@ -15,12 +15,12 @@
 
 #include "sloop_engine.h"
 
-#define RATE 44100          /* SLOOP's sample rate */
 #define NOTE 57             /* A3: 220 Hz */
 #define FREQ 220
-#define PERIOD 200          /* round(RATE / FREQ) samples in one cycle */
+#define CYCLE (SLOOP_RATE / (float)FREQ) /* samples in one cycle: 200.45, not 200 */
+#define WINDOW 200          /* whole samples of one cycle, for its span */
 #define SKIP 17664          /* 0.4 s of blocks: the attack is over */
-#define CAP 320             /* render room: PERIOD and one block more */
+#define CAP 320             /* render room: one cycle and one block more */
 #define ENGINES 7           /* sloop_engine_count() */
 #define MAX_POINTS 255      /* the ZT706S module's Arbitrary limit */
 
@@ -87,7 +87,7 @@ int sloop_source_render(unsigned index, uint16_t *codes, unsigned maxPoints, uns
 
     /* The cycle's span (the resampled points stay inside it). */
     int16_t low = 32767, high = -32768;
-    for (i = 0; i < PERIOD; ++i) {
+    for (i = 0; i < WINDOW; ++i) {
         if (buf[i] < low) low = buf[i];
         if (buf[i] > high) high = buf[i];
     }
@@ -97,7 +97,7 @@ int sloop_source_render(unsigned index, uint16_t *codes, unsigned maxPoints, uns
     {
         const int32_t span = high > low ? (int32_t)high - (int32_t)low : 1;
         for (i = 0; (unsigned)i < maxPoints; ++i) {
-            const float pos = (float)i * (float)PERIOD / (float)maxPoints;
+            const float pos = (float)i * CYCLE / (float)maxPoints;
             const unsigned i0 = (unsigned)pos;
             const float fr = pos - (float)i0;
             const float s = (float)buf[i0] * (1.0f - fr) + (float)buf[i0 + 1] * fr;
