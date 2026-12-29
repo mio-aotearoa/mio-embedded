@@ -105,8 +105,8 @@ struct KeyNote
 constexpr KeyNote kKeys[] = {
     {'z', 0},  {'s', 1},  {'x', 2},  {'d', 3},  {'c', 4},  {'v', 5},  {'g', 6},  {'b', 7},
     {'h', 8},  {'n', 9},  {'j', 10}, {'m', 11}, {'$', 12}, {',', 12}, {'l', 13}, {'.', 14},
-    {';', 15}, {'/', 16}, {'q', 12}, {'2', 13}, {'w', 14}, {'3', 15}, {'e', 16}, {'r', 17},
-    {'5', 18},
+    {';', 15}, {'/', 16}, {'\b', 17}, {'\r', 18}, {'q', 12}, {'2', 13}, {'w', 14},
+    {'3', 15}, {'e', 16}, {'r', 17}, {'5', 18},
     {'t', 19}, {'6', 20}, {'y', 21}, {'7', 22}, {'u', 23}, {'i', 24}, {'9', 25}, {'o', 26},
     {'0', 27}, {'p', 28},
 };
@@ -136,6 +136,7 @@ bool isBlackSemitone(int semi)
 // the map does not take).
 int noteForKey(uint32_t key)
 {
+    if (key == '\n') key = '\r';  // Enter arrives as either code
     char c = (char)(key & 0x7F);
     const int sharp = (c >= 'A' && c <= 'Z') ? 1 : 0;
     if (sharp) c = (char)(c - 'A' + 'a');
@@ -510,7 +511,9 @@ void SloopApp::key(uint32_t k)
 {
     if (!s_active) return;
     SloopApp *app = s_active;
-    if (k == 0x08 || k == 27 || k == LV_KEY_ESC)
+    // Backspace is a piano key now (it sits at the end of the lower row); Esc
+    // and the status bar close the page.
+    if (k == 27 || k == LV_KEY_ESC)
     {
         dismiss();
         return;
