@@ -39,11 +39,11 @@ struct Preset
 // branch (raw); same bytes can also be published as the ime-v1 GitHub Release.
 const Preset kPresets[] = {
     {"IME: Chinese dict",
-     "https://raw.githubusercontent.com/mio-aotearoa/embedded/ime-assets/dict_pinyin.dat", kImeDir},
+     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/dict_pinyin.dat", kImeDir},
     {"IME: Japanese SKK",
-     "https://raw.githubusercontent.com/mio-aotearoa/embedded/ime-assets/skk_mdic.bin", kImeDir},
+     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/skk_mdic.bin", kImeDir},
     {"IME: CJK font",
-     "https://raw.githubusercontent.com/mio-aotearoa/embedded/ime-assets/cjk14.bin", kImeDir},
+     "https://raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/cjk14.bin", kImeDir},
 };
 constexpr int kPresetCount = (int)(sizeof(kPresets) / sizeof(kPresets[0]));
 

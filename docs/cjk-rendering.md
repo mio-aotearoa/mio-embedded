@@ -13,7 +13,7 @@ Physical-keyboard IME with dictionaries and a bitmap font on the SD card
 
 One-shot: `scripts/ime-assets.sh` → `out/ime/`. Publish the three files on the
 `ime-assets` orphan branch (Download presets fetch
-`raw.githubusercontent.com/mio-aotearoa/embedded/ime-assets/…`), and optionally
+`raw.githubusercontent.com/mio-aotearoa/mio-embedded/ime-assets/…`), and optionally
 also as a GitHub Release:
 
 ```bash
