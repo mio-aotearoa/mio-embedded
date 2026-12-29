@@ -14,15 +14,34 @@ ImeCandList s_list{};
 ImeCandPickFn s_onPick = nullptr;
 void *s_user = nullptr;
 
+int pageStart(void) { return (s_list.selected / kImeCandPage) * kImeCandPage; }
+
+void pickSelected(void)
+{
+    if (!s_onPick) return;
+    ImeCandPickFn fn = s_onPick;
+    void *u = s_user;
+    const int sel = s_list.selected;
+    imeCandHide();
+    fn(sel, u);
+}
+
 void refreshLabel(void)
 {
     if (!s_label) return;
-    char buf[420];
+    char buf[640];
     size_t o = 0;
-    for (int i = 0; i < s_list.count && o + 8 < sizeof buf; ++i)
+    const int first = pageStart();
+    const int pages = (s_list.count + kImeCandPage - 1) / kImeCandPage;
+    if (pages > 1)
+    {
+        o += (size_t)snprintf(buf, sizeof buf, "[%d/%d] ", first / kImeCandPage + 1, pages);
+    }
+    for (int i = first; i < s_list.count && i < first + kImeCandPage && o + 8 < sizeof buf; ++i)
     {
         const char *mark = (i == s_list.selected) ? ">" : " ";
-        int n = snprintf(buf + o, sizeof buf - o, "%s%d.%s ", mark, i + 1, s_list.items[i]);
+        const int n = snprintf(buf + o, sizeof buf - o, "%s%d.%s ", mark, i - first + 1,
+                               s_list.items[i]);
         if (n < 0) break;
         o += (size_t)n;
     }
@@ -50,13 +69,22 @@ void ensureBar(void)
     lv_obj_set_style_text_color(s_label, lv_color_hex(0xE8EEF4), 0);
     lv_label_set_text(s_label, "");
 }
+
+void moveSelection(int delta)
+{
+    if (s_list.count <= 0) return;
+    s_list.selected = (s_list.selected + delta + s_list.count) % s_list.count;
+    refreshLabel();
+}
 }  // namespace
 
 void imeCandHide(void)
 {
     s_onPick = nullptr;
     s_user = nullptr;
-    s_list.count = 0;
+    // The items stay: a pick callback runs after the hide and reads its entry
+    // back with imeCandItem(). The hidden flag is what makes the bar invisible,
+    // and imeCandShow() overwrites the pool on the next search.
     if (s_bar) lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -75,7 +103,7 @@ void imeCandShow(const ImeCandList *list, const char *title, ImeCandPickFn onPic
     }
     ensureBar();
     s_list = *list;
-    if (s_list.count > kImeCandMax) s_list.count = kImeCandMax;
+    if (s_list.count > kImeCandPool) s_list.count = kImeCandPool;
     if (s_list.selected < 0 || s_list.selected >= s_list.count) s_list.selected = 0;
     s_onPick = onPick;
     s_user = user;
@@ -91,7 +119,8 @@ bool imeCandHandleKey(int key)
 
     if (key >= '1' && key <= '9')
     {
-        const int idx = key - '1';
+        // Digits always mean the page on screen, not the pool index.
+        const int idx = pageStart() + (key - '1');
         if (idx < s_list.count && s_onPick)
         {
             ImeCandPickFn fn = s_onPick;
@@ -103,20 +132,23 @@ bool imeCandHandleKey(int key)
     }
     if (key == ' ')
     {
-        s_list.selected = (s_list.selected + 1) % s_list.count;
-        refreshLabel();
+        if (s_list.spacePicks) pickSelected();
+        else moveSelection(1);
+        return true;
+    }
+    if (key == LV_KEY_RIGHT || key == LV_KEY_NEXT)
+    {
+        moveSelection(1);
+        return true;
+    }
+    if (key == LV_KEY_LEFT || key == LV_KEY_PREV)
+    {
+        moveSelection(-1);
         return true;
     }
     if (key == 0x0D || key == 0x0A)  // Enter: pick highlighted
     {
-        if (s_onPick)
-        {
-            ImeCandPickFn fn = s_onPick;
-            void *u = s_user;
-            const int sel = s_list.selected;
-            imeCandHide();
-            fn(sel, u);
-        }
+        pickSelected();
         return true;
     }
     if (key == 27)  // Esc: dismiss, keep composition

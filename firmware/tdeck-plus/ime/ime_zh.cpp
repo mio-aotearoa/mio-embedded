@@ -40,13 +40,70 @@ void deleteTrailing(lv_obj_t *ta, size_t runLen)
     for (size_t i = 0; i < runLen; ++i) lv_textarea_del_char(ta);
 }
 
+// The engine cuts a candidate at the buffer size, which can split a UTF-8
+// character. Shrink to the last complete character so no broken glyph shows.
+void shrinkToUtf8(char *s, size_t n)
+{
+    if (n == 0) return;
+    size_t i = n;
+    while (i > 0 && ((unsigned char)s[i - 1] & 0xC0) == 0x80) --i;
+    if (i == 0) return;
+    const unsigned char lead = (unsigned char)s[i - 1];
+    size_t need = 1;
+    if ((lead & 0x80) == 0) need = 1;
+    else if ((lead & 0xE0) == 0xC0) need = 2;
+    else if ((lead & 0xF0) == 0xE0) need = 3;
+    else if ((lead & 0xF8) == 0xF0) need = 4;
+    const size_t have = n - (i - 1);
+    if (have >= need) return;  // the last character is whole
+    s[i - 1] = 0;
+}
+
+// Full-width punctuation, as a Chinese IME normally types it.
+const char *fullWidthPunct(int key)
+{
+    switch (key)
+    {
+        case ',': return "\xEF\xBC\x8C";  // ，
+        case '.': return "\xE3\x80\x82";  // 。
+        case '?': return "\xEF\xBC\x9F";  // ？
+        case '!': return "\xEF\xBC\x81";  // ！
+        case ':': return "\xEF\xBC\x9A";  // ：
+        case ';': return "\xEF\xBC\x9B";  // ；
+        default: return nullptr;
+    }
+}
+
+// Copy candidate `index` into `out`, keeping whole characters only.
+bool engineCandidate(size_t index, char *out, size_t outCap)
+{
+    if (outCap < 5) return false;
+    const size_t n = ime_engine_candidate(index, out, outCap - 1);
+    if (n == 0) return false;
+    out[n] = 0;
+    shrinkToUtf8(out, n);
+    return out[0] != 0;
+}
+
+int fillCandidates(ImeCandList &list, size_t n)
+{
+    list.count = 0;
+    list.selected = 0;
+    list.spacePicks = true;
+    for (size_t i = 0; i < n && list.count < kImeCandPool; ++i)
+    {
+        if (engineCandidate(i, list.items[list.count], sizeof list.items[0])) ++list.count;
+    }
+    return list.count;
+}
+
 void onPick(int index, void *user)
 {
     (void)user;
     lv_obj_t *ta = s_ta;
     if (!ta || !lv_obj_is_valid(ta)) return;
-    char text[64];
-    if (ime_engine_candidate((size_t)index, text, sizeof text) == 0) return;
+    char text[kImeCandTextLen];
+    if (!engineCandidate((size_t)index, text, sizeof text)) return;
     // Replace the pending pinyin run with the chosen Hanzi.
     const size_t run = strlen(s_pendingPinyin);
     if (run) deleteTrailing(ta, run);
@@ -59,16 +116,9 @@ void onPick(int index, void *user)
     {
         snprintf(s_pendingPinyin, sizeof s_pendingPinyin, "%s", rem);
         lv_textarea_add_text(ta, s_pendingPinyin);
-        ImeCandList list{};
-        size_t n = ime_engine_search(s_pendingPinyin, strlen(s_pendingPinyin));
-        list.count = 0;
-        for (size_t i = 0; i < n && list.count < kImeCandMax; ++i)
-        {
-            if (ime_engine_candidate(i, list.items[list.count], sizeof list.items[0]) > 0)
-                ++list.count;
-        }
-        list.selected = 0;
-        if (list.count > 0) imeCandShow(&list, s_pendingPinyin, onPick, nullptr);
+        static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
+        const size_t n = ime_engine_search(s_pendingPinyin, strlen(s_pendingPinyin));
+        if (fillCandidates(list, n) > 0) imeCandShow(&list, s_pendingPinyin, onPick, nullptr);
         else ime_engine_reset();
     }
     else
@@ -80,17 +130,10 @@ void onPick(int index, void *user)
 
 bool openCandidates(lv_obj_t *ta, const char *pinyin)
 {
-    size_t n = ime_engine_search(pinyin, strlen(pinyin));
+    const size_t n = ime_engine_search(pinyin, strlen(pinyin));
     if (n == 0) return false;
-    ImeCandList list{};
-    list.count = 0;
-    list.selected = 0;
-    for (size_t i = 0; i < n && list.count < kImeCandMax; ++i)
-    {
-        if (ime_engine_candidate(i, list.items[list.count], sizeof list.items[0]) > 0)
-            ++list.count;
-    }
-    if (list.count == 0) return false;
+    static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
+    if (fillCandidates(list, n) == 0) return false;
     snprintf(s_pendingPinyin, sizeof s_pendingPinyin, "%s", pinyin);
     s_ta = ta;
     imeCandShow(&list, pinyin, onPick, nullptr);
@@ -115,6 +158,15 @@ bool imeZhHandleKey(lv_obj_t *ta, int key)
 {
     if (!ta) return false;
     if (imeCandVisible() && imeCandHandleKey(key)) return true;
+
+    // A lone punctuation key becomes its full-width form, as in any Chinese IME.
+    // This needs no dictionary, so it runs before the engine is opened.
+    if (const char *punct = fullWidthPunct(key))
+    {
+        lv_textarea_add_text(ta, punct);
+        return true;
+    }
+
     if (!imeZhEnsure()) return false;
 
     if (key == ' ' || key == 0x0D || key == 0x0A)

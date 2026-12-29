@@ -45,8 +45,9 @@ void onKanjiPick(int index, void *user)
 
 bool openKanjiCandidates(lv_obj_t *ta, const char *kana)
 {
-    ImeCandList list{};
-    list.count = skkDictLookup(kana, list.items, kImeCandMax);
+    static ImeCandList list;  // 4.7 KB: keep it off the LVGL task stack
+    list = ImeCandList{};
+    list.count = skkDictLookup(kana, list.items, kImeCandPool);
     list.selected = 0;
     if (list.count <= 0) return false;
     snprintf(s_pendingKana, sizeof s_pendingKana, "%s", kana);

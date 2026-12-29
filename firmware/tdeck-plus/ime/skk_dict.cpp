@@ -62,7 +62,7 @@ int32_t binFind(const char *key)
 }
 
 // Parse "key,cand1,cand2,...," from the record at index into out[].
-int parseCandidates(uint32_t index, char out[][48], int cap)
+int parseCandidates(uint32_t index, char out[][kImeCandTextLen], int cap)
 {
     if (index >= s_count || cap <= 0) return 0;
     uint32_t pos = 0, posNext = 0;
@@ -91,7 +91,7 @@ int parseCandidates(uint32_t index, char out[][48], int cap)
         char *end = strchr(p, ',');
         size_t len = end ? (size_t)(end - p) : strlen(p);
         if (len == 0) break;
-        if (len >= 48) len = 47;
+        if (len >= (size_t)kImeCandTextLen) len = kImeCandTextLen - 1;
         memcpy(out[n], p, len);
         out[n][len] = 0;
         ++n;
@@ -137,7 +137,7 @@ void skkDictClose(void)
     s_count = 0;
 }
 
-int skkDictLookup(const char *kana, char out[][48], int cap)
+int skkDictLookup(const char *kana, char out[][kImeCandTextLen], int cap)
 {
     if (!skkDictEnsure() || !kana || !kana[0] || cap <= 0) return 0;
     const int32_t idx = binFind(kana);

@@ -97,7 +97,11 @@ bool imeHandleKey(lv_obj_t *ta, int key)
     if (s_mode == IME_OFF) return false;
     if (imeCandVisible())
     {
-        if (key == ' ' || (key >= '1' && key <= '9') || key == 0x0D || key == 0x0A || key == 27)
+        // Space / digits / Enter / Esc act on the list, and Left/Right walk it
+        // (they would otherwise move the text cursor and hide the bar).
+        if (key == ' ' || (key >= '1' && key <= '9') || key == 0x0D || key == 0x0A ||
+            key == 27 || key == LV_KEY_LEFT || key == LV_KEY_RIGHT ||
+            key == LV_KEY_PREV || key == LV_KEY_NEXT)
             return imeCandHandleKey(key);
         // Any edit or cursor key invalidates the candidate list. The caller
         // still handles the key normally after this returns false.

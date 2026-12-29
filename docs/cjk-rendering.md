@@ -36,7 +36,14 @@ Chinese → Off**.
 
 * **Japanese:** type romaji, Space → kana; with `skk_mdic.bin`, Space then offers
   kanji (1–9 / Enter / Space to cycle; Esc dismisses).
-* **Chinese:** type pinyin, Space → candidates (same keys). Needs `dict_pinyin.dat`.
+* **Chinese:** type pinyin, then Space → candidate bar. Needs `dict_pinyin.dat`.
+  * Space picks the highlighted candidate (the first one on opening).
+  * Digits 1–9 pick from the page on screen.
+  * Left/Right walk the list and turn the page; the `[page/total]` prefix shows
+    where you are. Up to 27 candidates are kept (three pages).
+  * Enter picks the highlight; Esc closes the bar and keeps the pinyin.
+  * After a pick, any pinyin left over keeps composing.
+  * A lone `,` `.` `?` `!` `:` `;` becomes ，。？！：； .
 * Glyphs need `cjk14.bin` (otherwise tofu boxes).
 
 Engine: LVGL-free `ime_engine` + libgooglepinyin from
