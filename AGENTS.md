@@ -47,7 +47,8 @@ When adding or changing firmware apps:
    number blocks the upstream migrations that come after it. Append a field and
    set its default in `cfgSetDefaults` instead. If you must cross that line, ask
    first and add a temporary migration that folds the higher stored value back
-   to the upstream number (see `patches/wadamesh/0018-config-version-upstream.patch`).
+   to the upstream number, in its own small patch, so it is easy to drop once the
+   board has saved the upstream number again.
 
 ## App map (expected reuse)
 
