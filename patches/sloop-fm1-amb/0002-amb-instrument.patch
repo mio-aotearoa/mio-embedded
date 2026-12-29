@@ -1,9 +1,9 @@
 diff --git a/firmware/src/amb_mode.c b/firmware/src/amb_mode.c
 new file mode 100644
-index 0000000..776b5a2
+index 0000000..5828f8c
 --- /dev/null
 +++ b/firmware/src/amb_mode.c
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,227 @@
 +/* SPDX-License-Identifier: GPL-3.0-only */
 +/* AMB-1 (amb_mode.h) as the FM-1's second instrument, from third_party/fm1-amb (MPL-2.0).
 + *
@@ -12,8 +12,8 @@ index 0000000..776b5a2
 + *
 + * Memory: amb.c keeps 262 KB of working buffers in section .ambpool, which app.ld puts on .pool's
 + * address. SLOOP's pool (FX lines, the engine arena, the working project, the canvas) is therefore
-+ * gone once AMB-1 renders. Giving the machine back to SLOOP saves the project and restarts the chip
-+ * (fm1_reboot), so SLOOP comes up exactly as after a power-on: no stale state to repair here. */
++ * gone once AMB-1 renders. The project is saved before AMB-1 starts (the pool is still SLOOP's);
++ * giving the machine back restarts the chip (fm1_reboot), so SLOOP comes up as after a power-on. */
 +/* amb.h's parameter names (P_ROOT, P_GLIDE, ...) collide with SLOOP's enums in the one unit, so they
 + * are renamed here. The values are compile-time: the linked amb.o does not see them. */
 +#define P_PAD EN_AMB_PAD
@@ -82,6 +82,7 @@ index 0000000..776b5a2
 +
 +static void amb_enter(void)
 +{
++    persist_flush_now();                        /* SLOOP's pool is still its own: the project into flash first */
 +    en_init();
 +    amb_piece = 0;
 +    amb_apply();
@@ -92,11 +93,9 @@ index 0000000..776b5a2
 +    ui.force = 1;
 +}
 +
-+static void amb_leave(void)                     /* SLOOP's pool is AMB-1's now: start again cleanly */
++static void amb_leave(void)                     /* the project is saved: start again cleanly */
 +{
-+    en_panic();
-+    amb_on = 0;
-+    persist_flush_now();                        /* the working project, the live sections: into flash */
++    en_panic();                                 /* the tails stop; AMB-1 keeps the ISR, so SLOOP's overwritten pool is not mixed */
 +    ui.force = 1;
 +    fm1_delay_ms(20);
 +    fm1_reboot();

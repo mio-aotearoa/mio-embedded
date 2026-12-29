@@ -57,9 +57,10 @@ How the two fit in one image (numbers from the build):
   code). The image is 575,888 B, inside the 581 KB XIP region.
 * **RAM.** AMB-1's 26 KB of statics add to SLOOP's: 86,308 B of 98,304 B.
 * **Pool.** AMB-1's 262 KB of working buffers (`.ambpool`) sit on SLOOP's
-  `.pool` address (0x01C20000). Only one instrument plays at a time. AMB-1
-  overwrites SLOOP's pool, so giving the machine back to SLOOP saves the
-  project and restarts the chip (about one second). SLOOP then boots clean.
+  `.pool` address (0x01C20000). Only one instrument plays at a time. SLOOP's
+  project is saved to flash when ENV hands the machine over, before AMB-1
+  touches that memory. Giving the machine back restarts the chip (about one
+  second): SLOOP then boots clean, as after a power-on.
 
 ### Panel, AMB-1 mode
 
