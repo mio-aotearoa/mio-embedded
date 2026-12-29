@@ -1,0 +1,19 @@
+--- a/src/helpers/ClockFloorRTC.h
++++ b/src/helpers/ClockFloorRTC.h
+@@ -79,7 +79,15 @@ public:
+   static constexpr uint32_t BUILD_YEAR =
+       (uint32_t)(__DATE__[7]-'0')*1000u + (uint32_t)(__DATE__[8]-'0')*100u +
+       (uint32_t)(__DATE__[9]-'0')*10u   + (uint32_t)(__DATE__[10]-'0');
+-  static constexpr uint32_t MAX_PLAUSIBLE_EPOCH = (BUILD_YEAR + 3u - 1970u) * 31557600u;
++  // __DATE__ is not the build year in a reproducible build: Nix sets
++  // SOURCE_DATE_EPOCH to 1980-01-01, so BUILD_YEAR read 1980 and this ceiling
++  // became 1983. setCurrentTime() then rejected every real time (NTP, GPS, the
++  // companion), and the clock stayed on the unset seed. Keep the build-year +
++  // 3 window while the date looks real, else fall back to a fixed bound that
++  // still rejects the 2043-class garbage this check exists for.
++  static constexpr uint32_t MAX_PLAUSIBLE_EPOCH =
++      (BUILD_YEAR >= 2000u) ? (BUILD_YEAR + 3u - 1970u) * 31557600u
++                            : (2050u - 1970u) * 31557600u;
+ 
+   uint32_t getCurrentTime() override {
+     uint32_t t = AutoDiscoverRTCClock::getCurrentTime();

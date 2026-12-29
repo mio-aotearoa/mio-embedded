@@ -47,11 +47,18 @@ Do not land pure formatting-only diffs in patches.
   `test/test_touch_prefs_schema.cpp` covers the new trailing field.
 
 * **0007-boot-prefs** opens preference snapshots directly, avoiding a second file open and close during startup.
+* `0011-manual-time-sync.patch` — Settings → “Sync clock from internet (Wi‑Fi)”
+  brings Wi‑Fi up, asks the time server, puts the radio back, gives up after
+  45 s, and prints the SNTP request/answer/set lines on the serial console.
 * `0015-no-exceptions.patch` — fleet-wide `-fno-exceptions`: no file in this
   firmware or its apps has a `try`/`catch`, and the unwind tables alone filled
   239 KB of the app slot.
 * `0016-lexbor-tables-from-sd.patch` — `encoding/multi.c` out of the browser
   `build_src_filter`, since those tables now come from the card.
+* `0017-time-ceiling.patch` — `ClockFloorRTC::MAX_PLAUSIBLE_EPOCH` came from
+  `__DATE__`, which is 1980-01-01 in a Nix build, so the ceiling was 1983 and
+  every clock set (NTP, GPS, companion) was rejected. Falls back to a fixed
+  bound when the build date looks impossible.
 
 ## Game engines
 

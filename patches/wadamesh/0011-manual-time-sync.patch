@@ -12,7 +12,7 @@
  #if defined(ESP32_PLATFORM) && defined(HAS_TOUCH_UI)
  #include <Preferences.h>
  #include <esp_system.h>
-@@ -2257,11 +2262,35 @@
+@@ -2257,11 +2262,37 @@ void loop() {
          }
        }
      }
@@ -30,6 +30,7 @@
 +        wifiConfigSetRadioEnabled(false);
 +        wifiConfigRequestApply();
 +      }
++      Serial.println("[time] manual sync gave up: no time server answer in 45 s");
 +      ui_task.showAlert(TR("Clock sync timed out"), 1800);
 +    }
 +#endif
@@ -42,16 +43,34 @@
 +      if (g_manual_time_sync_pending) {
 +        g_manual_time_sync_pending = false;
 +        s_sntp_push.rekick = true;
++        Serial.println("[time] manual sync: Wi-Fi is up, asking the time server");
 +        ui_task.showAlert(TR("Asking the time server"), 1500);
 +      }
 +#endif
  #if defined(HAS_TOUCH_UI) && defined(ESP32)
        wifiRoamAdopt(wifi_roam_slot);
  #endif
-@@ -2336,6 +2365,16 @@
+@@ -2322,19 +2353,32 @@ void loop() {
+         _tz[sizeof _tz - 1] = '\0';
+ #endif
+         esp_sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
++        Serial.printf("[time] SNTP request sent (pool.ntp.org, time.google.com)\n");
+         configTzTime(_tz, "pool.ntp.org", "time.google.com");
+       } else {
+         // get_sync_status() reads AND resets: COMPLETED comes back once per sync.
+         const bool completed = esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
+         const time_t t = time(nullptr);
++        if (completed) Serial.printf("[time] SNTP answered: epoch=%lu\n", (unsigned long)t);
+         bool report = false;
+         if (s_sntp_push.shouldPush(completed, (uint32_t)t, ClockFloorRTC::MIN_VALID_EPOCH,
+                                    ClockFloorRTC::MAX_PLAUSIBLE_EPOCH, &report)) {
+           /* Mesh RTC stores UTC seconds (protocol-facing); display layer
+            * converts to local via localtime_r() using the TZ from configTzTime. */
+           rtc_clock.setCurrentTime((uint32_t)t);
++          Serial.printf("[time] clock set from network: epoch=%lu\n", (unsigned long)t);
  #if defined(HAS_TOUCH_UI)
            if (report) ui_task.showAlert(TR("Clock synced"), 1200);   // answers "Sync clock from system"
- #endif
++#endif
 +#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 +          if (report) {
 +            g_manual_time_sync_deadline_ms = 0;   // the manual sync, if any, is done
@@ -61,13 +80,12 @@
 +              wifiConfigRequestApply();
 +            }
 +          }
-+#endif
+ #endif
          }
        }
-     } else {
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -18576,6 +18576,11 @@
+@@ -18576,6 +18576,11 @@ static void saveExperimentalCb(lv_event_t* e) {
  // Set by src/main.cpp on the S3 boards (its Wi-Fi loop owns SNTP); null where nothing
  // restarts SNTP for us (the P4 IDF builds, the web host), which keep the plain copy.
  void (*g_sntp_resync_hook)() = nullptr;
@@ -79,7 +97,7 @@
  
  static void syncClockCb(lv_event_t* e) {
    if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
-@@ -18594,6 +18599,29 @@
+@@ -18594,6 +18599,29 @@ static void syncClockCb(lv_event_t* e) {
    g_lv.task->showAlert(ok ? TR("Clock synced") : TR("No system time yet"), 900);
  }
  
@@ -109,7 +127,7 @@
  // Chat-save fallback dropdown (Settings -> General): selection index -> number
  // of consecutive failed background history writes before the flush retries
  // synchronously on the UI task (0 = background retries only, never hitch).
-@@ -25178,6 +25206,9 @@
+@@ -25178,6 +25206,9 @@ static void buildClockPage() {
    {
      lv_obj_t* c = setCard("Set the time");
      setActionRow(c, UI_ICON_REFRESH_CW, "Sync clock from system", nullptr, syncClockCb, nullptr, SET_NORMAL, false);
@@ -119,7 +137,7 @@
      // By hand, for a device with no GPS fix, no network and no phone (#105). Prefilled
      // with the clock's reading, so a correction is an edit of a digit or two.
      s_clockset_ta = setField(c, "By hand (local time)", "YYYY-MM-DD HH:MM", 16);
-@@ -27470,6 +27501,13 @@
+@@ -27470,6 +27501,13 @@ static void wifiSwitchRejoinService() {   // the decision: WifiSwitchRejoin.h (h
  #endif
  static void wifiRadioSwitch(bool on) {
    wifiConfigSetRadioEnabled(on);
