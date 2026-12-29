@@ -26,7 +26,15 @@
 static void llm_port_deq_row(const void *tv, int r, float *out);
 #define LLM_DEQ_ROW(t, r, out) llm_port_deq_row((const void *)(t), (r), (out))
 
+// One activation buffer for both quantised matvecs: llm.h's own matvec_q8 (the
+// small tensors) and the dual-core matvecPar below. They never hold a value at
+// the same time, so one 4 KB buffer serves both.
+static int8_t s_act[4096];
+#define LLM_Q8_ACT_BUF int8_t *xq = s_act
+
 #include "llm.h"
+
+static_assert(LLM_Q8_MAX_INPUT <= (int)sizeof s_act, "activation buffer too small");
 #include "bpe_tokenizer.h"
 #include "vocab.h"
 #include "tokenizer_encoder.h"
@@ -113,7 +121,7 @@ static void mvWorkerMain(void *)
 
 static void matvecPar(const QT *t, const float *x, float *y)
 {
-    static int8_t xq[LLM_Q8_MAX_INPUT];
+    int8_t *xq = s_act;  // shared with llm.h's matvec_q8 (see above)
     float xs;
     if (t->w8 == nullptr || t->rows < 128)
     {

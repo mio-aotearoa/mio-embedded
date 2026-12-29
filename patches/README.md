@@ -77,6 +77,9 @@ Do not land pure formatting-only diffs in patches.
   T-Deck app, so the sample engines, the shared-arena engines, the drums, the
   sequencer and the 283 KB sample ROM are not compiled in (the track array
   drops from four tracks to one: 6.4 KB less RAM).
-* **esp32-ai** — `LLM_DEQ_ROW` for SD-backed weights.
+* **esp32-ai** — `0001` `LLM_DEQ_ROW` for SD-backed weights; `0002`
+  `LLM_Q8_ACT_BUF`, so the port supplies the quantised activation buffer: one
+  4 KB buffer serves `matvec_q8` and the port's dual-core matvec, not two
+  (4 KB less RAM).
 * **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
   `theme_defaults.cpp`); the ZT706S default UI colours.

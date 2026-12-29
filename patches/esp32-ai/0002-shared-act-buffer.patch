@@ -1,0 +1,20 @@
+diff --git a/runtime/llm.h b/runtime/llm.h
+index 76d9bfc..4dd51aa 100644
+--- a/runtime/llm.h
++++ b/runtime/llm.h
+@@ -245,8 +245,14 @@ static void matvec_i8_range(const QT *t, const int8_t *xq, float x_scale,
+   }
+ }
+ 
++/* The platform may supply the activation buffer (the T-Deck port shares one with
++ * its dual-core matvec: 4 KB of internal RAM instead of 8 KB). */
++#ifndef LLM_Q8_ACT_BUF
++#define LLM_Q8_ACT_BUF static int8_t xq[LLM_Q8_MAX_INPUT]
++#endif
++
+ static inline void matvec_q8(const QT *t, const float *x, float *y) {
+-  static int8_t xq[LLM_Q8_MAX_INPUT];
++  LLM_Q8_ACT_BUF;
+   float xs;
+   quantize_act(x, t->cols, xq, &xs);
+   if (t->w8 != NULL) { matvec_i8_range(t, xq, xs, y, 0, t->rows); return; }
