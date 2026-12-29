@@ -158,8 +158,11 @@ static void stopMatvecWorker(void)
         s_mv_tcb = nullptr;
     }
     s_mv_main = nullptr;
-    s_model.layer_matvec = nullptr;
-    s_model.head_matvec = nullptr;
+    if (s_model_mem)  // (an unload before any load: no PSRAM state to clear)
+    {
+        s_model_mem->layer_matvec = nullptr;
+        s_model_mem->head_matvec = nullptr;
+    }
 }
 
 static bool startMatvecWorker(void)
