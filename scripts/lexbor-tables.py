@@ -26,8 +26,10 @@ ROOT = os.path.dirname(HERE)
 DEFAULT_SRC = os.path.join(
     ROOT, "third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/multi.c")
 
+# The pinned upstream file has no `const`; patches/TactileBrowser adds it. Both
+# spellings must parse, so the assets job can run without the patch series.
 BLOCK = re.compile(
-    r"^LXB_API const (lxb_codepoint_t|uint16_t)\s+(\w+)\s*\[(\d+)\]\s*=\s*$")
+    r"^LXB_API\s+(?:const\s+)?(lxb_codepoint_t|uint16_t)\s+(\w+)\s*\[(\d+)\]\s*=\s*$")
 VALUE = re.compile(r"^\s*(0x[0-9A-Fa-f]+|[0-9]+|UINT16_MAX|LXB_ENCODING_ERROR_CODEPOINT)\s*,")
 
 

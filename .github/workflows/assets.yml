@@ -48,6 +48,11 @@ jobs:
       - name: Build every asset
         run: nix develop -c bash scripts/assets-release.sh
 
+      # The committed offsets must match the blob this run built, or the loaded
+      # tables point at the wrong place.
+      - name: Generated table offsets are up to date
+        run: git diff --exit-code -- firmware/tdeck-plus/browser/lexbor_tables_gen.h
+
       - name: Publish the latest release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
