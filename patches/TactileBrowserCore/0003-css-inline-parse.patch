@@ -1,0 +1,30 @@
+diff --git a/tactilebrowser_core/src/css_parser.cpp b/tactilebrowser_core/src/css_parser.cpp
+index a0648d6..121e9bd 100644
+--- a/tactilebrowser_core/src/css_parser.cpp
++++ b/tactilebrowser_core/src/css_parser.cpp
+@@ -51,6 +51,7 @@ static bool css_parser_prepare_memory(void) {
+   } else {
+     lxb_css_memory_clean(css_memory);
+   }
++  lxb_css_parser_memory_set(css_parser, css_memory);
+   return true;
+ }
+ 
+@@ -433,7 +434,7 @@ bool css_parser_parse_color_value(const char *value, uint32_t *color_out) {
+   snprintf(buffer, buffer_len, "%s%s%s", prefix, value, suffix);
+ 
+   lxb_css_rule_declaration_list_t *decl_list = lxb_css_declaration_list_parse(
+-      css_parser, css_memory, (const lxb_char_t *)buffer, strlen(buffer));
++      css_parser, (const lxb_char_t *)buffer, strlen(buffer));
+ 
+   free(buffer);
+ 
+@@ -481,7 +482,7 @@ void css_parser_parse_inline_style(const char *style, RenderContext *context,
+ 
+   // Parse the inline style declarations using Lexbor
+   lxb_css_rule_declaration_list_t *decl_list = lxb_css_declaration_list_parse(
+-      css_parser, css_memory, (const lxb_char_t *)style, strlen(style));
++      css_parser, (const lxb_char_t *)style, strlen(style));
+ 
+   if (!decl_list)
+     return;
