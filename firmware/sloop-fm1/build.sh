@@ -157,9 +157,15 @@ BASE_SRC="$ROOT/third_party/fm1-base"
 if [ "${SLOOP_SKIP_PATCHES:-0}" != 1 ]; then
     ./scripts/patches.sh apply fm1-amb sloop-fm1-amb >/dev/null
 fi
-# build.py compiles build/amb/amb.c and links amb.o: stage the pinned sources there (build/ is scratch)
+# build.py compiles build/amb/amb.c and amb_app.c, linking amb.o/amb_app.o: stage the pinned sources
+# there (build/ is scratch)
 mkdir -p "$SRC/build/amb"
 cp "$AMB_SRC/app/dsp/amb.c" "$AMB_SRC/app/dsp/amb.h" "$BASE_SRC/include/fastmath.h" "$SRC/build/amb/"
+# the upstream AMB-1 app, project and UI, plus SLOOP's thin platform shim
+cp "$AMB_SRC/app/app.c" "$AMB_SRC/app/app.h" "$AMB_SRC/app/project.c" "$AMB_SRC/app/ui.c" "$SRC/build/amb/"
+cp "$ROOT/firmware/sloop-fm1/amb_plat.h" "$SRC/build/amb/plat.h"
+cp "$ROOT/firmware/sloop-fm1/amb_app.c" "$SRC/build/amb/amb_app.c"
+export SLOOP_EXTRA_FONTS="$BASE_SRC/assets/fonts"
 echo "==> AMB-1: third_party/fm1-amb (MPL-2.0), staged in build/amb"
 
 echo "==> building in $SRC"

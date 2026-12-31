@@ -5,8 +5,9 @@ Live groovebox firmware for the M-VAVE FM-1. The upstream project is
 Felucca), pinned as the `sloop-fm1` flake input and materialized at
 `third_party/sloop-fm1`.
 
-This directory is a thin build wrapper: nothing from upstream is copied here.
-Local changes, if any, belong in `patches/sloop-fm1/`.
+This directory is a thin build wrapper: no upstream source is copied here. The
+host glue for AMB-1 (`amb_plat.h`, `amb_app.c`) lives here. Changes to upstream
+code live in `patches/`.
 
 The FM-1 does not use an ESP32. It has a JieLi AC79 SoC (pi32v2 core), so this
 build shares nothing with the T-Deck firmware.
@@ -15,7 +16,8 @@ build shares nothing with the T-Deck firmware.
 
 SLOOP needs two things that are not in its tree:
 
-* the JieLi Linux toolchain (clang 4.0.1 for pi32v2), Linux x86-64 only;
+* the JieLi Linux toolchain (clang 4.0.1 for pi32v2), Linux x86-64 only, or
+  the native macOS pi32v2-llvm release;
 * three files of the JieLi AC79 SDK (Apache-2.0), which are not redistributed
   with SLOOP.
 
@@ -31,8 +33,8 @@ nix run .#sloop-fm1 -- --release 2.8     # package identity FM-1_928
 firmware/sloop-fm1/build.sh              # same, from the dev shell
 ```
 
-Off Linux x86-64, upstream runs each tool in a `linux/amd64` container, so
-Docker must be running.
+On macOS the wrapper uses the native pi32v2-llvm toolchain. On Linux x86-64 it
+uses the JieLi Linux toolchain.
 
 ## Outputs
 
@@ -52,40 +54,53 @@ a plate reverb and a tape echo. SLOOP keeps every function; nothing is cut.
 
 How the two fit in one image (numbers from the build):
 
+* **Upstream reuse.** AMB-1's `app.c`, `project.c` and `ui.c` compile as
+  `amb_app.o` against a small SLOOP platform shim. Only its pixel blend helper
+  is bridged to SLOOP's canvas (`patches/fm1-amb/0002`).
 * **Flash.** SLOOP is compiled with `-Oz` instead of `-Os`: 13.3 KB less. AMB-1
-  is compiled separately with the AC79 float unit (`-mfprev1`, 16.7 KB of
-  code). The image is 575,888 B, inside the 581 KB XIP region.
-* **RAM.** AMB-1's 26 KB of statics add to SLOOP's: 86,308 B of 98,304 B.
+  is compiled separately with the AC79 float unit (`-mfprev1`). The image is
+  574,872 B, inside the 581,564 B XIP region.
+* **RAM.** AMB-1's statics add to SLOOP's: 96,832 B of 98,304 B.
 * **Pool.** AMB-1's 262 KB of working buffers (`.ambpool`) sit on SLOOP's
   `.pool` address (0x01C20000). Only one instrument plays at a time. SLOOP's
   project is saved to flash when ENV hands the machine over, before AMB-1
   touches that memory. Giving the machine back restarts the chip (about one
-  second): SLOOP then boots clean, as after a power-on.
+  second): SLOOP then boots clean, as after a power-on. The 240 x 144 canvas
+  sits in `.canvas` just past `.ambpool` (so drawing and audio never share
+  bytes), and moved SLOOP buffers bring the pool budget to 331,944 B of
+  344,064 B.
 
 ### Panel, AMB-1 mode
 
 Hold **ENV** for 1.2 s while stopped: the machine goes to AMB-1. The screen
-shows the piece, the chord, the root and mode, and the four layer levels.
+shows the garden with its pages, knobs, header and help cards from the
+upstream AMB-1 UI.
 
 | Control | Action |
 |---|---|
-| KNOB 1..4 | PAD, BELLS, BASS, PULSE level |
-| PLAY | play / rest |
-| SCALE | next piece (8 pieces) |
-| SAVE | new garden for the same piece |
-| OCT- | freeze the chord |
-| OCT+ | next chord now |
-| ARP | new seed |
-| ALGORITHM (turn) | next chord now |
-| REC, or ENV held 1.2 s | back to SLOOP |
+| HOME, ENV, ARP, LFO, SEQ, FX, GLO | Garden, Pad, Bells, Bass, Pulse, Space, Setup pages |
+| KNOB 1..4 | the four values of the current page |
+| SELECT (turn) | change page; hold HOME and turn for tempo |
+| ALGORITHM (turn) | change mode |
+| PRESETS (turn) | change piece |
+| Keys | add or remove a note from the scale |
+| PLAY | grow / rest |
+| EDIT | next chord on the next bar |
+| REC | freeze / thaw the chord |
+| OCT- / OCT+ | lower / raise the bell octave |
+| SAVE | save all eight pieces; hold 1.5 s: reset the piece |
+| Hold a button 0.9 s | show its help card |
+| ENV held 1.2 s | back to SLOOP |
 
-The MASTER knob is the output level. AMB-1's MIDI out goes to the USB MIDI
-port.
+The MASTER knob is the output level. AMB-1 uses USB and TRS MIDI in and out.
+The AMB-1 screen reader output (`fm1-base` `announce.c`) is not included in
+the merged firmware.
 
-Patch series: `patches/fm1-amb/0001` (pool section name can be set at compile
-time) and `patches/sloop-fm1-amb/` (`0001` `-Oz` + AMB build and link, `0002`
-the instrument's screen, keys and audio path). The build wrapper applies both
-and stages the sources in `build/amb`.
+Patch series: `patches/fm1-amb/0001` (pool section name), `patches/fm1-amb/0002`
+(UI pixel blend bridge), and `patches/sloop-fm1-amb/` (`0001` `-Oz` + AMB build
+and link, `0002` the instrument integration, `0003` the upstream app/project/UI
+reuse and canvas/buffer placement). The build wrapper applies both series and
+stages the upstream files and platform shim in `build/amb`.
 
 ## Install
 
