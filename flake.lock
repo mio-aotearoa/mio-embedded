@@ -16,11 +16,11 @@
     "elk": {
       "flake": false,
       "locked": {
-        "lastModified": 1749162815,
-        "narHash": "sha256-KKChL3/4VtiYIZ1AdUEpKw16TEc48yyRpugJERy/YH0=",
+        "lastModified": 1773856788,
+        "narHash": "sha256-S8PwLgs36OhNKpOJ1gMu7mYDxeKwa8GEcA5SBEZLSAk=",
         "owner": "cesanta",
         "repo": "elk",
-        "rev": "a9bb85619c5cddf49dfa8bdf529770fc9943a7fd",
+        "rev": "71a86fa2fef146696be9ae66715bf3f91d0a5f2c",
         "type": "github"
       },
       "original": {
@@ -80,11 +80,11 @@
     "esp32-photoframe": {
       "flake": false,
       "locked": {
-        "lastModified": 1798415794,
-        "narHash": "sha256-lldNZK4ph9VC+pfV2Pg51kSLyB7CuQnHJBbxhfVYHlE=",
+        "lastModified": 1798686865,
+        "narHash": "sha256-XJk/txFFoqvuD/qH/MkbVRbSKYwMwIcY9qnKLHkO0MU=",
         "owner": "aitjcize",
         "repo": "esp32-photoframe",
-        "rev": "732fb010f37ff99a4c4769fe1d282e7b2eef1341",
+        "rev": "4d5b61a1873f45b2f6c1432972e82dd71706a05b",
         "type": "github"
       },
       "original": {
@@ -162,11 +162,11 @@
     "lexbor": {
       "flake": false,
       "locked": {
-        "lastModified": 1760114813,
-        "narHash": "sha256-fq/OPj+H+faoHfv4k5IMLaicgkKcMR9x/uCBLapZUDM=",
+        "lastModified": 1796668276,
+        "narHash": "sha256-V0KSlhl8T8WWiqRiaHaWMw/X5SRO+Ou1xO0suM5wWWA=",
         "owner": "NellowTCS",
         "repo": "lexbor",
-        "rev": "12e57140568207603e951f09005a5f9918acb432",
+        "rev": "a25f9c62f5dc21c15b91392df3b2cb6eb231d0d0",
         "type": "github"
       },
       "original": {
@@ -178,11 +178,11 @@
     "lvgl": {
       "flake": false,
       "locked": {
-        "lastModified": 1760036845,
-        "narHash": "sha256-OZ5Fyp8Jllme1bOGs1supJ5CNQ0ANN1BBiykYww5fGw=",
+        "lastModified": 1798650878,
+        "narHash": "sha256-r5dacAByDVJ8/tlcNCaf0pGrDmpseZq23BumKwqIfJA=",
         "owner": "lvgl",
         "repo": "lvgl",
-        "rev": "283d49ef82ce746f0c0dde8ea4e0f9c3d31b51e8",
+        "rev": "fa683383767906851a556f4d4e2ecbbaa7623a42",
         "type": "github"
       },
       "original": {
@@ -242,11 +242,11 @@
     "openosc": {
       "flake": false,
       "locked": {
-        "lastModified": 1798292032,
-        "narHash": "sha256-W2VwkX2BBo1Ikg9P0KDSU2KqQLTNq8lHYCELIgUuaeA=",
+        "lastModified": 1798660584,
+        "narHash": "sha256-DAhUUsNANxucTP4OYbfUunRbcEdUyxk4pn5ylVlCVNc=",
         "owner": "bve",
         "repo": "OpenOSC",
-        "rev": "3eac3c5617936fd26f39be992050d2c3da4250e4",
+        "rev": "15facc303c6ba7f4e235dab79268cca4337ee3f3",
         "type": "github"
       },
       "original": {

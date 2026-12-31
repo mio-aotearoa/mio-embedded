@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Lexbor's legacy encoding tables (Big5, EUC-JP, EUC-KR, GBK, ISO-2022-JP,
-// Shift_JIS, gb18030) are not in flash. multi.c is compiled out of the build
+// Shift_JIS, gb18030) are not in flash. multi_res.c is compiled out of the build
 // and its const arrays become pointers, bound here to one blob read from the
 // SD card. scripts/lexbor-tables.py writes both the blob and the offsets.
 #pragma once

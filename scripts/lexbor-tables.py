@@ -3,17 +3,17 @@
 """Turn Lexbor's legacy encoding tables into one SD-card blob.
 
 Lexbor keeps its Big5 / EUC-JP / EUC-KR / GBK / ISO-2022-JP / Shift_JIS /
-gb18030 tables as const arrays inside source/lexbor/encoding/multi.c (about
+gb18030 tables as const arrays inside source/lexbor/encoding/multi_res.c (about
 775 KB of flash). This script reads that file and writes:
 
   <out>.bin                 every table, back to back, in the file's order
   <out>-includes.h          the same list as pointer + offset declarations
 
-The firmware compiles multi.c out of the build and defines the tables as
+The firmware compiles multi_res.c out of the build and defines the tables as
 pointers into the loaded blob (firmware/tdeck-plus/browser/lexbor_enc_tables.cpp),
 so the flash keeps only the loader.
 
-Usage: scripts/lexbor-tables.py [multi.c] [--bin OUT] [--header OUT]
+Usage: scripts/lexbor-tables.py [multi_res.c] [--bin OUT] [--header OUT]
 """
 
 import argparse
@@ -24,7 +24,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_SRC = os.path.join(
-    ROOT, "third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/multi.c")
+    ROOT, "third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/multi_res.c")
 
 # The pinned upstream file has no `const`; patches/TactileBrowser adds it. Both
 # spellings must parse, so the assets job can run without the patch series.
@@ -109,7 +109,7 @@ def main():
         f.write("#ifndef LEXBOR_TABLES_GEN_H\n#define LEXBOR_TABLES_GEN_H\n\n")
         f.write("#define LEXBOR_TABLES_BLOB_BYTES %du\n" % len(blob))
         f.write("#define LEXBOR_TABLES_COUNT %d\n\n" % len(entries))
-        # The blob comes from the pinned multi.c, so the offsets are stable:
+        # The blob comes from the pinned multi_res.c, so the offsets are stable:
         # bind the globals straight at the downloaded buffer, no tables.
         f.write("static inline void lexborTablesBind(const unsigned char *base)\n{\n")
         for elem, name, off, _count in entries:

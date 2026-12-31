@@ -1,5 +1,5 @@
 diff --git a/main/http_server.c b/main/http_server.c
-index 62b5010..b102de7 100644
+index 3645679..4e881e6 100644
 --- a/main/http_server.c
 +++ b/main/http_server.c
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 62b5010..b102de7 100644
  
  #include <dirent.h>
  #include <errno.h>
-@@ -222,6 +223,17 @@ static esp_err_t auth_gate(httpd_req_t *req)
+@@ -223,6 +224,17 @@ static esp_err_t auth_gate(httpd_req_t *req)
          httpd_resp_sendstr(req, "{\"error\":\"authentication required\"}");
          return ESP_OK;
      }
@@ -27,18 +27,18 @@ index 62b5010..b102de7 100644
  }
  
 diff --git a/main/main.c b/main/main.c
-index 4c91f63..1131813 100644
+index ec6cef2..f484eb6 100644
 --- a/main/main.c
 +++ b/main/main.c
-@@ -18,6 +18,7 @@
+@@ -20,6 +20,7 @@
  #include "display_manager.h"
  #include "driver/gpio.h"
  #include "esp_app_desc.h"
 +#include "esp_attr.h"
+ #if CONFIG_BT_ENABLED
  #include "esp_bt.h"
- #include "esp_heap_caps.h"
- #include "esp_littlefs.h"
-@@ -58,6 +59,11 @@
+ #endif
+@@ -63,6 +64,11 @@
  #include "wifi_store.h"
  
  static const char *TAG = "main";
@@ -50,7 +50,7 @@ index 4c91f63..1131813 100644
  
  static void log_wall_clock(const char *label);
  
-@@ -1009,11 +1015,54 @@ void app_main(void)
+@@ -1074,11 +1080,54 @@ void app_main(void)
          }
      }
  
@@ -106,7 +106,7 @@ index 4c91f63..1131813 100644
  
      if (wifi_err == ESP_OK) {
 diff --git a/main/power_manager.c b/main/power_manager.c
-index c8dc460..8ca7d0f 100644
+index 97a6807..72008c4 100644
 --- a/main/power_manager.c
 +++ b/main/power_manager.c
 @@ -1,3 +1,4 @@
@@ -114,7 +114,7 @@ index c8dc460..8ca7d0f 100644
  #include "power_manager.h"
  
  #include <driver/gpio.h>
-@@ -100,6 +101,10 @@ static void rotation_timer_task(void *arg)
+@@ -109,6 +110,10 @@ static void rotation_timer_task(void *arg)
              continue;
          }
  
@@ -125,7 +125,7 @@ index c8dc460..8ca7d0f 100644
          if (config_manager_get_auto_rotate()) {
              int64_t now = esp_timer_get_time();
  
-@@ -139,6 +144,12 @@ static void sleep_timer_task(void *arg)
+@@ -148,6 +153,12 @@ static void sleep_timer_task(void *arg)
      while (1) {
          vTaskDelay(pdMS_TO_TICKS(1000));
  

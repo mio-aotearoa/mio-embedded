@@ -1,8 +1,8 @@
 diff --git a/include/openosc/application/controller.hpp b/include/openosc/application/controller.hpp
-index 5f10002..9b72571 100644
+index d5d3cd8..90851a0 100644
 --- a/include/openosc/application/controller.hpp
 +++ b/include/openosc/application/controller.hpp
-@@ -656,6 +656,7 @@ private:
+@@ -761,6 +761,7 @@ private:
      void openGeneratorEditor(bool wave);
      void openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row); // WAVEFORM, PARAMETERS or OUTPUT SETTINGS.
      bool generatorPageBack(); // Back from OUTPUT SETTINGS: PARAMETERS on its row (false: not open).
@@ -11,7 +11,7 @@ index 5f10002..9b72571 100644
      bool switchGeneratorPanel(uint32_t keys, uint32_t now);
      bool finishGeneratorField(uint32_t now); // False: refused, nothing applied, the panel stays.
 diff --git a/include/openosc/ui/editors/generator_editor.hpp b/include/openosc/ui/editors/generator_editor.hpp
-index cf1f155..7c99a82 100644
+index 64ec3a5..6b7ac02 100644
 --- a/include/openosc/ui/editors/generator_editor.hpp
 +++ b/include/openosc/ui/editors/generator_editor.hpp
 @@ -8,8 +8,10 @@ namespace openosc::ui {
@@ -24,10 +24,10 @@ index cf1f155..7c99a82 100644
 +                               Source, SloopRow };
 +    // Source: SLOOP's engine presets (OPENOSC_SLOOP), a page beside Wave and Parameters.
 +    enum class Page : uint8_t { Wave, Parameters, Program, Source };
+ #if !defined(OPENOSC_LITE)
      // The loaded Arbitrary waveform as the panel shows it (generator::Snapshot) and the file it came
      // from (empty: none, or not a file).
-     struct Arbitrary {
-@@ -23,6 +25,7 @@ public:
+@@ -25,6 +27,7 @@ public:
      static constexpr unsigned PresetCount = sizeof Presets / sizeof *Presets, Reference = PresetCount;
      // `timerHz`: the DAC timer clock the frequency limit is computed at (generator::Snapshot::timerHz;
      // 0: the highest of any run mode).
@@ -35,23 +35,24 @@ index cf1f155..7c99a82 100644
      void begin(const generator::Settings &settings, Page page, uint32_t timerHz = 0) {
          draft_ = {settings, false, false}; page_ = page; timerHz_ = timerHz;
      }
-@@ -35,9 +38,10 @@ public:
-     bool pairedHeader() const override { return page_ == Page::Program; }
-     bool wave() const { return page_ == Page::Wave; }
+@@ -44,10 +47,11 @@ public:
+     const char *title() const override { return tr(wave() ? TextId::WaveformTitle : TextId::ParametersTitle); }
+ #else
      const char *title() const override {
 +        if (page_ == Page::Source) return "SLOOP"; // (OPENOSC_SLOOP: the engine presets)
          return tr(page_ == Page::Wave ? TextId::WaveformTitle : pairedHeader() ? TextId::GeneratorProgram : TextId::ParametersTitle);
      }
+ #endif
 -    int softKey() const override { return wave() ? 0 : 2; } // F1 Wave, F3 Params.
 +    int softKey() const override { return wave() || page_ == Page::Source ? 0 : 2; } // F1 Wave, F3 Params.
      const generator::Settings *preview() const override { return &draft_.settings; }
      void previewChoice(unsigned row, unsigned option, generator::Settings &picture) const override;
      const char *notice() const override {
 diff --git a/platformio.ini b/platformio.ini
-index b0c46af..f445492 100644
+index 6a7dad1..4f7c6d6 100644
 --- a/platformio.ini
 +++ b/platformio.ini
-@@ -118,9 +118,21 @@ board = zt706s
+@@ -121,9 +121,21 @@ board = zt706s
  [env:zt706s_firmware]
  extends = env:firmware
  board = zt706s
@@ -74,21 +75,21 @@ index b0c46af..f445492 100644
      -<measurement/dmm/serial_output.cpp>
  
 diff --git a/src/application/data_display.cpp b/src/application/data_display.cpp
-index 343aa3c..9a1bbb4 100644
+index 969aed7..e4191fe 100644
 --- a/src/application/data_display.cpp
 +++ b/src/application/data_display.cpp
-@@ -109,7 +109,8 @@ void ApplicationController::refreshSoftKeys() {
-         using Generator = ui::GeneratorKeys::Panel;
-         ui::GeneratorKeys generator;
-         if (panel_ == Panel::Frequency) generator = {Generator::Frequency, true, frequencyEditor_.unit()};
+@@ -130,7 +130,8 @@ void ApplicationController::refreshSoftKeys() {
+ #if defined(OPENOSC_LITE)
+         else generator = {generatorEditor_.wave() ? Generator::Wave : Generator::Params, editing, nullptr};
+ #else
 -        else generator = {generatorEditor_.wave() ? Generator::Wave : generatorEditor_.page() == ui::GeneratorEditor::Page::Program ? Generator::Program : Generator::Params, editing, nullptr};
 +        else generator = {generatorEditor_.wave() || generatorEditor_.page() == ui::GeneratorEditor::Page::Source ? Generator::Wave
 +                                 : generatorEditor_.page() == ui::GeneratorEditor::Page::Program ? Generator::Program : Generator::Params, editing, nullptr};
+ #endif
          view_.softKeys(&view_.generatorKeys(generator));
          return;
- #if defined(__arm__)
 diff --git a/src/application/instruments/generator_editor_keys.cpp b/src/application/instruments/generator_editor_keys.cpp
-index 2685c28..6ec9e16 100644
+index c211a6f..0581d85 100644
 --- a/src/application/instruments/generator_editor_keys.cpp
 +++ b/src/application/instruments/generator_editor_keys.cpp
 @@ -3,6 +3,9 @@
@@ -100,8 +101,8 @@ index 2685c28..6ec9e16 100644
 +#endif
  
  namespace openosc {
- // A committed WAVEFORM/PARAMETERS/SWEEP / BURST field: shape, frequency, level, codes and amplitude as
-@@ -21,10 +24,15 @@ void ApplicationController::generatorPanelKeys(uint32_t keys, uint32_t now) {
+ #if defined(OPENOSC_LITE)
+@@ -29,11 +32,16 @@ void ApplicationController::generatorPanelKeys(uint32_t keys, uint32_t now) {
          switch (generatorEditor_.row(navigator_.row())) {
          case Row::Layout: openGeneratorLayout(false); return;
          case Row::File: openAwgFiles(now); return;
@@ -110,6 +111,7 @@ index 2685c28..6ec9e16 100644
          default: return;
          }
      }
+ #endif
 +    if (key == FieldKey::Action) {
 +        if (generatorEditor_.page() == ui::GeneratorEditor::Page::Source) applySloopSource(navigator_.row(), now);
 +        return;
@@ -117,7 +119,7 @@ index 2685c28..6ec9e16 100644
      if (key != FieldKey::Committed) return;
      if (!applyGenerator(generatorEditor_.settings(), now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgUnsupportedWaveformFrequencyDuty), now);
      beginGeneratorEditor(generatorEditor_.page());
-@@ -34,17 +42,62 @@ void ApplicationController::openGeneratorEditor(bool wave) {
+@@ -43,17 +51,62 @@ void ApplicationController::openGeneratorEditor(bool wave) {
      openGeneratorPage(wave ? ui::GeneratorEditor::Page::Wave : ui::GeneratorEditor::Page::Parameters, ui::GeneratorEditor::Row::Shape);
  }
  void ApplicationController::openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row) {
@@ -183,7 +185,7 @@ index 2685c28..6ec9e16 100644
      const auto &settings = data_.generator().settings();
      view_.focusParameter(1);
 diff --git a/src/ui/editors/generator_editor.cpp b/src/ui/editors/generator_editor.cpp
-index 01b672b..d983df0 100644
+index 519f04f..29c4c1e 100644
 --- a/src/ui/editors/generator_editor.cpp
 +++ b/src/ui/editors/generator_editor.cpp
 @@ -2,6 +2,9 @@
@@ -196,20 +198,20 @@ index 01b672b..d983df0 100644
  #include <algorithm>
  #include <cstdio>
  
-@@ -16,7 +19,11 @@ unsigned highest(const generator::Settings &s, uint32_t timerHz) {
-     while (i > 1 && Program::Hertz[i] > limit) --i;
-     return i;
- }
+@@ -21,7 +24,11 @@ unsigned highest(const generator::Settings &s, uint32_t timerHz) {
+ #if defined(OPENOSC_LITE)
+ constexpr Row WaveRows[] = {Row::Shape, Row::Frequency};
+ #else
 -constexpr Row WaveRows[] = {Row::Shape, Row::Frequency, Row::File};
 +constexpr Row WaveRows[] = {Row::Shape, Row::Frequency, Row::File,
 +#if OPENOSC_SLOOP
 +                            Row::Source, // SLOOP's engine presets, beside the AWG files
 +#endif
 +};
+ #endif
  // Editing amplitude or offset can reveal the DAC limits. Put both edits before those limits
  // so the navigator stays on the same field until MENU or Cancel.
- constexpr Row DacParameters[] = {Row::Level, Row::Amplitude, Row::Offset, Row::MinimumCode, Row::MaximumCode,
-@@ -46,6 +53,12 @@ generator::Shape shapeAt(unsigned option) { return generator::PwmOnly ? generato
+@@ -61,6 +68,12 @@ generator::Shape shapeAt(unsigned option) { return generator::PwmOnly ? generato
  unsigned GeneratorEditor::count() const {
      const auto &s = draft_.settings;
      switch (page_) {
@@ -219,18 +221,18 @@ index 01b672b..d983df0 100644
 +#else
 +        return 0;
 +#endif
-     case Page::Wave: return rowCount(WaveRows) - (generator::PwmOnly ? 1 : 0);
-     case Page::Program:
-         if (!Caps::Levels || generator::PwmOnly || s.arbitrary()) return 0;
-@@ -60,6 +73,7 @@ unsigned GeneratorEditor::count() const {
+ #if defined(OPENOSC_LITE)
+     case Page::Wave: return rowCount(WaveRows);
+     case Page::Program: return 0; // LITE never opens it.
+@@ -83,6 +96,7 @@ unsigned GeneratorEditor::count() const {
  }
  GeneratorEditor::Row GeneratorEditor::row(unsigned index) const {
      if (index >= count()) return Row::Frequency;
 +    if (page_ == Page::Source) return Row::SloopRow;
      if (wave()) return WaveRows[index];
      const auto &s = draft_.settings;
-     if (pairedHeader()) {
-@@ -87,7 +101,8 @@ PropertyKind GeneratorEditor::kind(unsigned index) const {
+ #if !defined(OPENOSC_LITE)
+@@ -116,7 +130,8 @@ PropertyKind GeneratorEditor::kind(unsigned index) const {
      case Row::Shape: case Row::Preset: return PropertyKind::Choice;
      case Row::SweepStart: case Row::SweepStop: case Row::SweepTime:
      case Row::BurstCycles: case Row::BurstIdle: return PropertyKind::Number;
@@ -240,7 +242,7 @@ index 01b672b..d983df0 100644
      case Row::Drive: return drives(draft_.settings) ? PropertyKind::Choice : PropertyKind::Info;
      case Row::Duty: return Caps::duty(draft_.settings.shape) ? PropertyKind::Number : PropertyKind::Info;
      case Row::MinimumCode: case Row::MaximumCode: return PropertyKind::Number;
-@@ -104,8 +119,21 @@ TextId GeneratorEditor::nameId(unsigned index) const {
+@@ -133,8 +148,21 @@ TextId GeneratorEditor::nameId(unsigned index) const {
          TextId::GeneratorFullScale};
      static_assert(rowCount(names) == unsigned(Row::FullScale) + 1);
      const Row r = row(index);
@@ -261,4 +263,4 @@ index 01b672b..d983df0 100644
 +}
  unsigned GeneratorEditor::options(unsigned index) const {
      switch (row(index)) {
-     case Row::Sweep: return 3;
+ #if !defined(OPENOSC_LITE)
