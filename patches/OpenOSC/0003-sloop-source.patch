@@ -151,7 +151,7 @@ index c211a6f..0581d85 100644
 +        view_.notify(Tooltip::Unavailable, tr(TextId::MsgGeneratorInUse), now);
 +        return;
 +    }
-+    static generator::ArbitraryBanks::Table codes;
++    generator::ArbitraryBanks::Table codes;
 +    static unsigned char owner;
 +    unsigned points = 0;
 +    uint32_t rate = 0;
