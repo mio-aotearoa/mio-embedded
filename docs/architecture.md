@@ -105,4 +105,4 @@ the 283 KB sample ROM stay out of the image.
 * ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
   `.platformio/`).
 * FM-1: `nix run .#sloop-fm1` (JieLi toolchain and AC79 SDK files fetched into
-  `.toolchains/fm1/`).
+  `.toolchains/fm1/`; on macOS the native pi32v2-llvm toolchain is fetched).

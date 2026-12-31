@@ -6,6 +6,7 @@
 # two things upstream expects outside its tree, then runs its build:
 #
 #   * the JieLi Linux toolchain (clang 4.0.1 for pi32v2), Linux x86-64 only;
+#     on macOS the native pi32v2-llvm toolchain (public release) is used instead;
 #   * three JieLi AC79 SDK files (Apache-2.0). Only these three are used, so the
 #     wrapper downloads just them instead of the 538 MB SDK checkout.
 #
@@ -28,6 +29,10 @@ SDK_FILES=(
     "cfg_tool.bin 276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b"
     "cfg/eq_cfg_hw.bin 41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d"
 )
+
+# Native macOS toolchain (pi32v2-llvm, Apple silicon and Intel builds).
+NATIVE_VER="23.1.8-6"
+NATIVE_URL="https://github.com/tidelands/pi32v2-llvm/releases/download/pi32v2-$NATIVE_VER"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -53,16 +58,68 @@ elif [ "${SLOOP_SKIP_SYNC:-0}" != 1 ]; then
 fi
 [ -f "$SRC/build.sh" ] || die "third_party/sloop-fm1 is missing; run: ./scripts/patches.sh sync"
 
-# ---- toolchain (default: .toolchains/fm1/jieli/toolchain, else ~/.jieli/toolchain)
-if [ -z "${JIELI_TOOLCHAIN:-}" ]; then
+NATIVE=0
+HOST_OS="$(uname -s)"
+HOST_ARCH="$(uname -m)"
+
+if [ "$HOST_OS" = Darwin ]; then
+    NATIVE=1
+    if [ -z "${JIELI_TOOLCHAIN:-}" ]; then
+        case "$HOST_ARCH" in
+            arm64 | aarch64) NATIVE_ASSET="macos-arm64"; NATIVE_SHA="98327d3dccc3ea12021ed2473a91f70b46c75734f3c1b91ce51356a7e9565f22" ;;
+            x86_64) NATIVE_ASSET="macos-x64"; NATIVE_SHA="340e62d3dd65dec2a47900ed3795f2536bcfddc0a7657b134ceb0195ac6f8c57" ;;
+            *) die "no native macOS toolchain for $HOST_ARCH" ;;
+        esac
+        LLVM_DIR="$DEPS/pi32v2-llvm"
+        if [ ! -x "$LLVM_DIR/bin/clang" ] || ! grep -q "$NATIVE_VER" "$LLVM_DIR/VERSION" 2>/dev/null; then
+            echo "==> fetching the native pi32v2-llvm $NATIVE_VER toolchain into $LLVM_DIR"
+            mkdir -p "$DEPS"
+            tarball="$DEPS/pi32v2-llvm-$NATIVE_VER-$NATIVE_ASSET.tar.xz"
+            curl -fL --retry 3 -o "$tarball" "$NATIVE_URL/pi32v2-llvm-$NATIVE_VER-$NATIVE_ASSET.tar.xz" || die "cannot download the native toolchain"
+            got="$(sha256sum "$tarball" | cut -d' ' -f1)"
+            [ "$got" = "$NATIVE_SHA" ] || die "native toolchain: sha256 $got, expected $NATIVE_SHA"
+            rm -rf "$LLVM_DIR"
+            mkdir -p "$LLVM_DIR"
+            tar -xJf "$tarball" -C "$LLVM_DIR" --strip-components=1
+            rm -f "$tarball"
+        fi
+        # JieLi-layout drop-in: build.py calls pi32v2/bin/clang, pi32v2/bin/ld, common/bin/{objcopy,objdump}.
+        # -mfprev1 (clang 4 FPU flag) maps to -target-feature +fprev1; ld.lld needs the runtime builtins
+        # and --no-check-sections (SLOOP overlays .ambpool on .pool by design, one instrument at a time).
+        DROPIN="$DEPS/pi32v2-dropin"
+        rm -rf "$DROPIN"
+        mkdir -p "$DROPIN/pi32v2/bin" "$DROPIN/common/bin"
+        cat > "$DROPIN/pi32v2/bin/clang" <<'EOF'
+#!/usr/bin/env bash
+args=()
+for a in "$@"; do
+    if [ "$a" = "-mfprev1" ]; then args+=(-Xclang -target-feature -Xclang +fprev1); else args+=("$a"); fi
+done
+d="$(cd "$(dirname "$0")/../.." && pwd)"
+exec "$d/../pi32v2-llvm/bin/clang" "${args[@]}"
+EOF
+        cat > "$DROPIN/pi32v2/bin/ld" <<'EOF'
+#!/usr/bin/env bash
+d="$(cd "$(dirname "$0")/../.." && pwd)"
+rt="$(ls "$d"/../pi32v2-llvm/lib/clang/*/lib/pi32v2/libclang_rt.builtins.a 2>/dev/null | head -1)"
+exec "$d/../pi32v2-llvm/bin/ld.lld" --no-check-sections "$@" "$rt"
+EOF
+        chmod +x "$DROPIN/pi32v2/bin/clang" "$DROPIN/pi32v2/bin/ld"
+        ln -s ../../../pi32v2-llvm/bin/pi32v2-objcopy "$DROPIN/common/bin/objcopy"
+        ln -s ../../../pi32v2-llvm/bin/pi32v2-objdump "$DROPIN/common/bin/objdump"
+        JIELI_TOOLCHAIN="$DROPIN"
+        export JIELI_DOCKER=0
+    fi
+    echo "==> native macOS toolchain: $JIELI_TOOLCHAIN"
+elif [ -z "${JIELI_TOOLCHAIN:-}" ]; then
+    # ---- toolchain (default: .toolchains/fm1/jieli/toolchain, else ~/.jieli/toolchain)
     JIELI_TOOLCHAIN="$DEPS/jieli/toolchain"
     if [ ! -x "$JIELI_TOOLCHAIN/pi32v2/bin/clang" ]; then
         echo "==> fetching the JieLi toolchain into $DEPS/jieli (25 MB)"
         sh "$SRC/tools/get_toolchain.sh" "$DEPS/jieli"
     fi
-elif [ ! -x "$JIELI_TOOLCHAIN/pi32v2/bin/clang" ]; then
-    die "JIELI_TOOLCHAIN=$JIELI_TOOLCHAIN has no pi32v2/bin/clang"
 fi
+[ -x "$JIELI_TOOLCHAIN/pi32v2/bin/clang" ] || die "JIELI_TOOLCHAIN=$JIELI_TOOLCHAIN has no pi32v2/bin/clang"
 export JIELI_TOOLCHAIN
 
 # ---- AC79 SDK files (default: .toolchains/fm1/ac79, else $AC79_SDK)
@@ -107,6 +164,10 @@ echo "==> AMB-1: third_party/fm1-amb (MPL-2.0), staged in build/amb"
 
 echo "==> building in $SRC"
 
-# Upstream's scripts carry no exec bit in git (mode 100644), so run them with sh.
 cd "$SRC"
+if [ "$NATIVE" = 1 ]; then
+    # Upstream build.sh insists on Docker off Linux x86-64; the native drop-in runs natively.
+    exec python3 tools/build.py "${ARGS[@]}"
+fi
+# Upstream's scripts carry no exec bit in git (mode 100644), so run them with sh.
 exec sh ./build.sh "${ARGS[@]}"

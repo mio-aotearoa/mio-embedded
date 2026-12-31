@@ -355,6 +355,7 @@
               pkgs.curl
               pkgs.xz
               pkgs.gnumake
+              pkgs.gnutar
               pkgs.which
               pkgs.coreutils
               pkgs.findutils
@@ -424,6 +425,7 @@
               pkgs.curl
               pkgs.which
               pkgs.xz
+              pkgs.gnutar
               # E1002 asset generation / flashing helpers. ESP-IDF itself is
               # still installed outside Nix (see firmware/reterminal-e1002/README.md).
               pkgs.nodejs
