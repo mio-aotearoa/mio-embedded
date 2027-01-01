@@ -1,14 +1,24 @@
 # The three JieLi AC79 SDK files SLOOP uses (Apache-2.0), pinned by SHA-256
 # like firmware/sloop-fm1/build.sh does for standalone builds. Fixed-output
 # derivations, so the Nix sandbox can fetch them.
+#
+# Upstream is gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK (tag AC79NN_SDK_V1.2.1);
+# the amitv87/fw-AC79_AIoT_SDK GitHub mirror has the same three files (same
+# SHA-256) pinned at a commit, and is listed first because gitee is not always
+# reachable.
 { pkgs }:
 let
   tag = "AC79NN_SDK_V1.2.1_2023-12-13";
-  base = "https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/${tag}/cpu/wl82/tools";
+  rev = "ffbb2a8d925682ba6880d643a83a63ee0691ec09";
+  gitee = "https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/${tag}/cpu/wl82/tools";
+  github = "https://raw.githubusercontent.com/amitv87/fw-AC79_AIoT_SDK/${rev}/cpu/wl82/tools";
   fetch =
     rel: hash:
     pkgs.fetchurl {
-      url = "${base}/${rel}";
+      urls = [
+        "${github}/${rel}"
+        "${gitee}/${rel}"
+      ];
       inherit hash;
     };
 in
