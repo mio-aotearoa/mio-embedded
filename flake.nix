@@ -11,6 +11,7 @@
 # exposes:
 #
 #   nix build              hermetic host tests: ZIM parser, browser JS, AirDrop
+#   nix build .#sloop-firmware  hermetic FM-1 firmware (SLOOP + AMB-1)
 #   nix run .#firmware     build the real firmware (network, uses PlatformIO)
 #   nix develop            same toolchain as `nix run .#firmware`, interactive
 #
@@ -102,9 +103,9 @@
       url = "github:ruvnet/RuView";
       flake = false;
     };
-    # SLOOP: the M-VAVE FM-1 groovebox firmware (JieLi AC79, not ESP32). Built by
-    # firmware/sloop-fm1/build.sh; the three AC79 SDK files are not in the tree,
-    # so that build stays outside the Nix sandbox too.
+    # SLOOP: the M-VAVE FM-1 groovebox firmware (JieLi AC79, not ESP32).
+    # `nix build .#sloop-firmware` builds it in the sandbox; the three AC79 SDK
+    # files are pinned fixed-output fetches in firmware/sloop-fm1/ac79-sdk.nix.
     sloop-fm1 = {
       url = "github:isod89/sloop-fm1";
       flake = false;
@@ -381,6 +382,17 @@
             inherit pi32v2-llvm pi32v2-isa;
           };
 
+          # Hermetic FM-1 firmware build: pinned sources, patches, SDK files and
+          # the Nix pi32v2 toolchain, so `nix build .#sloop-firmware` works in the
+          # sandbox without network access.
+          sloopFirmware = import ./firmware/sloop-fm1/firmware.nix {
+            inherit pkgs;
+            inherit sloop-fm1 fm1-amb fm1-base;
+            pi32v2-toolchain = pi32v2.pi32v2-toolchain;
+            patches = ./patches;
+            ac79Sdk = import ./firmware/sloop-fm1/ac79-sdk.nix { inherit pkgs; };
+          };
+
           sloopBuilder = pkgs.writeShellApplication {
             name = "sloop-build";
             runtimeInputs = [
@@ -424,6 +436,7 @@
           sloop-builder = sloopBuilder;
           pi32v2-llvm = pi32v2.pi32v2-llvm;
           pi32v2-toolchain = pi32v2.pi32v2-toolchain;
+          sloop-firmware = sloopFirmware;
         }
       );
 

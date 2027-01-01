@@ -113,7 +113,10 @@ the 283 KB sample ROM stay out of the image.
 * E1002: IDF export + `firmware/reterminal-e1002/build.sh`.
 * ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
   `.platformio/`).
-* FM-1: `nix run .#sloop-fm1` — the pi32v2 LLVM toolchain is built by
-  `firmware/sloop-fm1/pi32v2-toolchain.nix` from the pinned `pi32v2-llvm` and
-  `pi32v2-isa` flake inputs (LLVM 23.1.8 + the pi32v2 target patches), and the
-  three AC79 SDK files are fetched into `.toolchains/fm1/`.
+* FM-1: `nix build .#sloop-firmware` builds the firmware in the Nix sandbox
+  from the pinned flake inputs, the patch series, the three pinned AC79 SDK
+  files (`firmware/sloop-fm1/ac79-sdk.nix`) and the Nix-built pi32v2 LLVM
+  toolchain (`firmware/sloop-fm1/pi32v2-toolchain.nix`, from the `pi32v2-llvm`
+  and `pi32v2-isa` inputs: LLVM 23.1.8 + the pi32v2 target patches).
+  `nix run .#sloop-fm1` builds in the checkout instead and downloads the AC79
+  SDK files into `.toolchains/fm1/`.
