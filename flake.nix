@@ -5,15 +5,16 @@
 # (flake = false); scripts/sync-third-party.sh copies them into third_party/ for
 # the patch series and the PlatformIO build.
 #
-# Nix cannot run PlatformIO inside the build sandbox: it downloads the
-# espressif32 platform, the Xtensa toolchain and the libraries from the
-# PlatformIO registry, and a sandboxed build has no network. So the flake
-# exposes:
+# PlatformIO normally downloads the espressif32 platform, the Xtensa toolchain
+# and the libraries from the registry, which the Nix build sandbox blocks. The
+# pinned PlatformIO packages and libraries live in
+# firmware/tdeck-plus/platformio-deps.nix, so the flake exposes:
 #
-#   nix build              hermetic host tests: ZIM parser, browser JS, AirDrop
-#   nix build .#sloop-firmware  hermetic FM-1 firmware (SLOOP + AMB-1)
-#   nix run .#firmware     build the real firmware (network, uses PlatformIO)
-#   nix develop            same toolchain as `nix run .#firmware`, interactive
+#   nix build                   hermetic host tests: ZIM parser, browser JS, AirDrop
+#   nix build .#tdeck-firmware  hermetic T-Deck Plus firmware
+#   nix build .#sloop-firmware hermetic FM-1 firmware (SLOOP + AMB-1)
+#   nix run .#firmware          build in the checkout (network, uses PlatformIO)
+#   nix develop                 same toolchain as `nix run .#firmware`, interactive
 #
 # The builder runs on the checkout it is invoked from, materializes third_party
 # from the locked flake inputs, and applies the patch series; it never touches
@@ -374,6 +375,15 @@
             };
           };
 
+          # Hermetic T-Deck Plus firmware build: pinned sources, patches, the
+          # PlatformIO packages and libraries, Duktape and SLOOP tables. No
+          # network access in the sandbox.
+          tdeckFirmware = import ./firmware/tdeck-plus/firmware.nix {
+            inherit pkgs thirdParty duktape;
+            src = ./.;
+            patches = ./patches;
+          };
+
           # SLOOP (M-VAVE FM-1). The pi32v2 LLVM toolchain is built by
           # firmware/sloop-fm1/pi32v2-toolchain.nix from the pinned flake inputs;
           # the AC79 SDK files stay in .toolchains/fm1/ (fetched by the wrapper).
@@ -433,6 +443,7 @@
           host-tests = hostTests;
           third-party = thirdParty;
           tdeck-builder = tdeckBuilder;
+          tdeck-firmware = tdeckFirmware;
           sloop-builder = sloopBuilder;
           pi32v2-llvm = pi32v2.pi32v2-llvm;
           pi32v2-toolchain = pi32v2.pi32v2-toolchain;

@@ -108,8 +108,11 @@ the 283 KB sample ROM stay out of the image.
 ## Build
 
 * `nix build` / `.#host-tests` — hermetic ZIM (and companion) host tests.
+* `nix build .#tdeck-firmware` — hermetic T-Deck Plus firmware in the Nix sandbox
+  (pinned PlatformIO packages/libraries in `firmware/tdeck-plus/platformio-deps.nix`,
+  plus pinned sources, patches, Duktape and the SLOOP tables).
 * `nix run .#firmware` — sync `third_party/` from `flake.lock`, apply patches,
-  `pio run` (needs network for PlatformIO cache in `.platformio/`).
+  `pio run` in the checkout (needs network for the PlatformIO cache in `.platformio/`).
 * E1002: IDF export + `firmware/reterminal-e1002/build.sh`.
 * ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
   `.platformio/`).
