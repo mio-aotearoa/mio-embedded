@@ -47,6 +47,36 @@ engine: a transposed preset plays at its own pitch. A glide longer than about
 noise engines do not fit one cycle: such a sound loops with a small step. Not
 tried on hardware: see Status.
 
+## CHOPPAH drum source
+
+The generator editor's Wave page also has a **DRUM** row (F1 WAVEFORM). It
+opens the DRUM page: the 16 slices of one royalty-free Amen break from
+[CHOPPAH](https://github.com/profikid/fm1-break-choppah), the M-VAVE FM-1
+break machine. MENU on a slice renders it with CHOPPAH's own C99 playback
+engine and loads the result as the generator's Arbitrary waveform. Because the
+ZT706S generator repeats its table, the selected slice repeats as a one-voice
+drum loop at the break's tempo.
+
+* The engine and ADPCM decoder come from the pinned `choppah-sdk` flake input
+  (`third_party/choppah-sdk`); the break and `tools/prep_breaks.py` come from
+  `fm1-break-choppah` (`third_party/fm1-break-choppah`).
+  `firmware/zt706s/build.sh` generates the 16-slice bank header into
+  `build/zt706s/drum/drum_bank.h` before PlatformIO runs.
+* `firmware/zt706s/drum_source.c` parses the bank, decodes only the chosen
+  slice, renders it through CHOPPAH's playback context at its own tempo and
+  resamples it into the module's 255-point Arbitrary table. Its working memory
+  is in the `.drum` AXI section because DTCM is full.
+* `patches/OpenOSC/0004` adds the DRUM page and the load into the Arbitrary
+  waveform.
+
+Limits: the generator module is an external module on USART3 at 9600 baud and
+has no speaker, DAC or sequencer of its own; an Arbitrary table is one looping
+waveform of at most 255 points. This is therefore a one-voice repeating drum
+slice, not a multi-step drum machine or the CHOPPAH pad/FX interface. Only the
+selected slice plays; the bank's one bar is 16 slices. As with the SLOOP
+source, the loaded waveform is in RAM only: choose a slice again after a
+power cycle. Not tried on ZT706S hardware: see Status.
+
 ## Outputs
 
 * `third_party/OpenOSC/.pio/build/zt706s_recovery/OpenOSC-Recovery-ZT706S.ZTK`
@@ -65,7 +95,9 @@ before connecting a computer.
 Upstream marks the ZT706S target as not yet run on hardware. This repository
 only wraps the upstream build; flashing and on-device behavior are unverified
 here. The SLOOP generator source builds, and its render passes a host test; the
-sound, the page and the module output are not tried on a ZT706S.
+sound, the page and the module output are not tried on a ZT706S. The CHOPPAH
+drum source builds and its 16 slices pass a host render test; its sound, page
+and module output are not tried on a ZT706S.
 
 ## Verify
 

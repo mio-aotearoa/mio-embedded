@@ -61,6 +61,17 @@ echo "==> SLOOP tables: build/zt706s/sloop/felucca_tables.h"
 mkdir -p "$ROOT/build/zt706s/sloop"
 python3 third_party/sloop-fm1/tools/gen_tables.py build/zt706s/sloop/felucca_tables.h
 
+# CHOPPAH's entry in the generator source (firmware/zt706s/drum_source.c): one
+# royalty-free Amen break from the pinned fm1-break-choppah input, sliced with
+# its own tools/prep_breaks.py into the CHB1 bank header the firmware reads.
+echo "==> CHOPPAH break bank: build/zt706s/drum/drum_bank.h"
+mkdir -p "$ROOT/build/zt706s/drum"
+python3 third_party/fm1-break-choppah/tools/prep_breaks.py \
+    third_party/fm1-break-choppah/breaks/cw/cw_amen10_135.wav:135:1:AMEN \
+    --break-slices 16 --rate 11025 --transients \
+    --header build/zt706s/drum/drum_bank.h \
+    -o build/zt706s/drum/drum_bank.bin
+
 echo "==> PlatformIO core dir: $PLATFORMIO_CORE_DIR"
 echo "==> building ${ENVS[*]} in third_party/OpenOSC"
 

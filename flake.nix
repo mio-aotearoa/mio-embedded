@@ -122,6 +122,16 @@
       url = "github:charlesvestal/fm1-base/97bb325e54d1f5a2187228956a350a2416f1c9f7";
       flake = false;
     };
+    # CHOPPAH: the M-VAVE FM-1 break machine. The ZT706S drum source uses its
+    # portable C99 engine/ADPCM SDK and its royalty-free Amen break bank.
+    choppah-sdk = {
+      url = "github:profikid/choppah-sdk/d238f8a55d40db3851b3f2190d3f106719668e5a";
+      flake = false;
+    };
+    fm1-break-choppah = {
+      url = "github:profikid/fm1-break-choppah/621645f7d6ed43a1ec2a048ad9c38f40a4493b1a";
+      flake = false;
+    };
   };
 
   outputs =
@@ -149,6 +159,8 @@
       sloop-fm1,
       fm1-amb,
       fm1-base,
+      choppah-sdk,
+      fm1-break-choppah,
       ...
     }:
     let
@@ -207,6 +219,8 @@
               cp -r ${sloop-fm1} $out/sloop-fm1
               cp -r ${fm1-amb} $out/fm1-amb
               cp -r ${fm1-base} $out/fm1-base
+              cp -r ${choppah-sdk} $out/choppah-sdk
+              cp -r ${fm1-break-choppah} $out/fm1-break-choppah
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \

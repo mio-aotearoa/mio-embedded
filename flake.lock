@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "choppah-sdk": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798706485,
+        "narHash": "sha256-cC26Qu0AnFiUmF3z+wUTq6WBU6WGu+hN2TEzVqnRMzc=",
+        "owner": "profikid",
+        "repo": "choppah-sdk",
+        "rev": "d238f8a55d40db3851b3f2190d3f106719668e5a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "profikid",
+        "repo": "choppah-sdk",
+        "rev": "d238f8a55d40db3851b3f2190d3f106719668e5a",
+        "type": "github"
+      }
+    },
     "duktape": {
       "flake": false,
       "locked": {
@@ -143,6 +160,23 @@
         "type": "github"
       }
     },
+    "fm1-break-choppah": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798706497,
+        "narHash": "sha256-bJMhtlSTtGElcECIzdEQeJ0bChN1RJL4RcZFKWUjR48=",
+        "owner": "profikid",
+        "repo": "fm1-break-choppah",
+        "rev": "621645f7d6ed43a1ec2a048ad9c38f40a4493b1a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "profikid",
+        "repo": "fm1-break-choppah",
+        "rev": "621645f7d6ed43a1ec2a048ad9c38f40a4493b1a",
+        "type": "github"
+      }
+    },
     "foa": {
       "flake": false,
       "locked": {
@@ -257,6 +291,7 @@
     },
     "root": {
       "inputs": {
+        "choppah-sdk": "choppah-sdk",
         "duktape": "duktape",
         "elk": "elk",
         "esp-wifi-hal": "esp-wifi-hal",
@@ -266,6 +301,7 @@
         "esp32s3-arcade-3d": "esp32s3-arcade-3d",
         "fm1-amb": "fm1-amb",
         "fm1-base": "fm1-base",
+        "fm1-break-choppah": "fm1-break-choppah",
         "foa": "foa",
         "lexbor": "lexbor",
         "lvgl": "lvgl",

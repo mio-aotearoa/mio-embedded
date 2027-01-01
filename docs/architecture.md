@@ -78,6 +78,15 @@ The engines and the host are the T-Deck app's (`firmware/tdeck-plus/sloop/`),
 from the pinned `sloop-fm1` input; `patches/sloop-fm1` builds the pure-DSP
 engines only. The build wrapper generates SLOOP's tables before PlatformIO runs.
 
+The generator can also play CHOPPAH's drum break as its Arbitrary waveform.
+`patches/OpenOSC/0004` adds a DRUM page with the 16 slices of a royalty-free
+Amen break from the pinned `fm1-break-choppah` input. `firmware/zt706s/build.sh`
+generates the bank with CHOPPAH's `tools/prep_breaks.py`, and
+`firmware/zt706s/drum_source.c` decodes the chosen slice with the pinned
+`choppah-sdk` ADPCM decoder and renders it through CHOPPAH's playback engine.
+The external ZT706S module repeats the table, so the result is a one-voice
+repeating slice, not a multi-step drum machine or pad/FX interface.
+
 ## SLOOP (M-VAVE FM-1)
 
 Base firmware is upstream `isod89/sloop-fm1` (flake input `sloop-fm1`, synced to

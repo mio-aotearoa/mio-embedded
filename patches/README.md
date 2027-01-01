@@ -116,4 +116,9 @@ Do not land pure formatting-only diffs in patches.
   palette. `0003` SLOOP's engine presets as a generator source: a page in the
   generator editor and the load into the Arbitrary waveform (`OPENOSC_SLOOP`,
   zt706s_firmware only). The host and engines are `firmware/zt706s/sloop_source.c`
-  and the T-Deck app's, from `patches/sloop-fm1`.
+  and the T-Deck app's, from `patches/sloop-fm1`. `0004` adds CHOPPAH's drum
+  source (`OPENOSC_DRUM`): the DRUM page lists the break's 16 slices, and MENU
+  loads the chosen slice through CHOPPAH's engine into the Arbitrary waveform.
+  The source is `firmware/zt706s/drum_source.c`, with `choppah-sdk` and
+  `fm1-break-choppah` pinned as flake inputs and a `.drum` AXI section in the
+  linker script.

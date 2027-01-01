@@ -64,7 +64,7 @@ When adding or changing firmware apps:
 | RuView | ESP32-S3 CSI edge sensing (`components/ruview_sense`, RuView flake input); T-Deck drawer app + E1002 `/api/ruview` |
 | OutRun / Voxel | Pinned engine flake inputs; `game_canvas` + `game_steer` |
 | SLOOP app (T-Deck) | FM-1 pure-DSP engines (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE), `voice.c` and `params.c` compiled from the `sloop-fm1` flake input (`FELUCCA_SUBSET`, `patches/sloop-fm1/`); `common/speaker_i2s` |
-| ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/`; SLOOP's engine presets as its generator source (`sloop_source.c`, `patches/OpenOSC/0003`) |
+| ZT706S | OpenOSC flake input (`third_party/OpenOSC`); thin wrapper in `firmware/zt706s/`; SLOOP's engine presets (`sloop_source.c`, `patches/OpenOSC/0003`) and CHOPPAH drum slices (`drum_source.c`, `patches/OpenOSC/0004`, `choppah-sdk` + `fm1-break-choppah`) as its generator source |
 | SLOOP (FM-1) | `sloop-fm1` + `fm1-amb` / `fm1-base` flake inputs (`third_party/sloop-fm1`); thin wrapper in `firmware/sloop-fm1/`; AMB-1 host in `amb_mode.c`; `-Oz` and the pool overlay in `patches/sloop-fm1-amb/`; JieLi toolchain + 3 AC79 SDK files fetched to `.toolchains/fm1/` |
 
 ## Docs
