@@ -5,8 +5,10 @@
 # flake input and materialized at `third_party/sloop-fm1`. This wrapper does the
 # two things upstream expects outside its tree, then runs its build:
 #
-#   * the JieLi Linux toolchain (clang 4.0.1 for pi32v2), Linux x86-64 only;
-#     on macOS the native pi32v2-llvm toolchain (public release) is used instead;
+#   * the pi32v2 toolchain: `nix run .#sloop-fm1` sets JIELI_TOOLCHAIN to the
+#     Nix-built pi32v2-llvm (firmware/sloop-fm1/pi32v2-toolchain.nix). Without
+#     it, standalone Linux x86-64 downloads JieLi's clang 4.0.1 toolchain and
+#     macOS downloads the native pi32v2-llvm release;
 #   * three JieLi AC79 SDK files (Apache-2.0). Only these three are used, so the
 #     wrapper downloads just them instead of the 538 MB SDK checkout.
 #
@@ -42,7 +44,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --from) [ "$#" -ge 2 ] || die "--from needs a directory"; FROM="$2"; shift 2 ;;
         -h | --help)
-            sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *) ARGS+=("$1"); shift ;;
@@ -58,12 +60,10 @@ elif [ "${SLOOP_SKIP_SYNC:-0}" != 1 ]; then
 fi
 [ -f "$SRC/build.sh" ] || die "third_party/sloop-fm1 is missing; run: ./scripts/patches.sh sync"
 
-NATIVE=0
 HOST_OS="$(uname -s)"
 HOST_ARCH="$(uname -m)"
 
 if [ "$HOST_OS" = Darwin ]; then
-    NATIVE=1
     if [ -z "${JIELI_TOOLCHAIN:-}" ]; then
         case "$HOST_ARCH" in
             arm64 | aarch64) NATIVE_ASSET="macos-arm64"; NATIVE_SHA="98327d3dccc3ea12021ed2473a91f70b46c75734f3c1b91ce51356a7e9565f22" ;;
@@ -171,9 +171,6 @@ echo "==> AMB-1: third_party/fm1-amb (MPL-2.0), staged in build/amb"
 echo "==> building in $SRC"
 
 cd "$SRC"
-if [ "$NATIVE" = 1 ]; then
-    # Upstream build.sh insists on Docker off Linux x86-64; the native drop-in runs natively.
-    exec python3 tools/build.py "${ARGS[@]}"
-fi
-# Upstream's scripts carry no exec bit in git (mode 100644), so run them with sh.
-exec sh ./build.sh "${ARGS[@]}"
+# Run build.py directly: upstream build.sh asks for Docker when the host is not
+# Linux x86-64, even when JIELI_TOOLCHAIN is a native toolchain.
+exec python3 tools/build.py "${ARGS[@]}"

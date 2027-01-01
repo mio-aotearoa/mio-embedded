@@ -103,8 +103,8 @@
       flake = false;
     };
     # SLOOP: the M-VAVE FM-1 groovebox firmware (JieLi AC79, not ESP32). Built by
-    # firmware/sloop-fm1/build.sh; its toolchain and AC79 SDK files are not in
-    # the tree, so that build stays outside the Nix sandbox too.
+    # firmware/sloop-fm1/build.sh; the three AC79 SDK files are not in the tree,
+    # so that build stays outside the Nix sandbox too.
     sloop-fm1 = {
       url = "github:isod89/sloop-fm1";
       flake = false;
@@ -120,6 +120,19 @@
     # needs its float-only maths (the FM-1 links no libm).
     fm1-base = {
       url = "github:charlesvestal/fm1-base";
+      flake = false;
+    };
+    # pi32v2-llvm: LLVM 23.1.8 with the pi32v2 target patches for the FM-1's
+    # JieLi AC791N core (tidelands/pi32v2-llvm). Built by
+    # firmware/sloop-fm1/pi32v2-toolchain.nix, so the FM-1 build needs no
+    # download of JieLi's closed Linux toolchain.
+    pi32v2-llvm = {
+      url = "github:tidelands/pi32v2-llvm/pi32v2-23.1.8-6";
+      flake = false;
+    };
+    # The pi32v2 runtime (atomics, sync) folded into compiler-rt's builtins.
+    pi32v2-isa = {
+      url = "github:tidelands/pi32v2-isa/184ce0f0b2ce47fc19c323f8b00c3ab10160411f";
       flake = false;
     };
     # CHOPPAH: the M-VAVE FM-1 break machine. The ZT706S drum source uses its
@@ -159,6 +172,8 @@
       sloop-fm1,
       fm1-amb,
       fm1-base,
+      pi32v2-llvm,
+      pi32v2-isa,
       choppah-sdk,
       fm1-break-choppah,
       ...
@@ -358,9 +373,14 @@
             };
           };
 
-          # SLOOP (M-VAVE FM-1). The JieLi toolchain and the AC79 SDK files are
-          # downloaded by the wrapper into .toolchains/fm1/, so this only brings
-          # the host tools: Python with Pillow, curl, xz, git.
+          # SLOOP (M-VAVE FM-1). The pi32v2 LLVM toolchain is built by
+          # firmware/sloop-fm1/pi32v2-toolchain.nix from the pinned flake inputs;
+          # the AC79 SDK files stay in .toolchains/fm1/ (fetched by the wrapper).
+          pi32v2 = import ./firmware/sloop-fm1/pi32v2-toolchain.nix {
+            inherit pkgs;
+            inherit pi32v2-llvm pi32v2-isa;
+          };
+
           sloopBuilder = pkgs.writeShellApplication {
             name = "sloop-build";
             runtimeInputs = [
@@ -384,6 +404,9 @@
               fi
 
               export SSL_CERT_FILE="''${SSL_CERT_FILE:-${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt}"
+              # Use the Nix-built pi32v2 LLVM toolchain, not a downloaded one.
+              export JIELI_TOOLCHAIN="${pi32v2.pi32v2-toolchain}"
+              export JIELI_DOCKER=0
               exec "$root/firmware/sloop-fm1/build.sh" --from "${thirdParty}" "$@"
             '';
             meta = with pkgs.lib; {
@@ -399,6 +422,8 @@
           third-party = thirdParty;
           tdeck-builder = tdeckBuilder;
           sloop-builder = sloopBuilder;
+          pi32v2-llvm = pi32v2.pi32v2-llvm;
+          pi32v2-toolchain = pi32v2.pi32v2-toolchain;
         }
       );
 
