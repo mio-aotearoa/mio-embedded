@@ -129,16 +129,15 @@
     "fm1-amb": {
       "flake": false,
       "locked": {
-        "lastModified": 1795969734,
-        "narHash": "sha256-smrFsSHLqYAWHEwp0/ZLfRMCkS72Qawt/00Hkhu0PpI=",
+        "lastModified": 1795970598,
+        "narHash": "sha256-Eo58KvMGkcSdJSAfLuZRMeBMtYBlqfMPukQCnwePcyA=",
         "owner": "charlesvestal",
         "repo": "fm1-amb",
-        "rev": "b552bd0b62843894b737e43c90c63b323fb409ca",
+        "rev": "9157f7687812ac7128564d96264036e701131587",
         "type": "github"
       },
       "original": {
         "owner": "charlesvestal",
-        "ref": "v1.3.3",
         "repo": "fm1-amb",
         "type": "github"
       }
@@ -146,17 +145,16 @@
     "fm1-base": {
       "flake": false,
       "locked": {
-        "lastModified": 1795964385,
-        "narHash": "sha256-+J2SJ+EMhQRcgF4aebBiJsMo5jMfCQsfd+2UDIskYqY=",
+        "lastModified": 1798716881,
+        "narHash": "sha256-qWCEFONYVkPkqiTy1yRqLaWWx84/YlY6nPiNFHuRM8Y=",
         "owner": "charlesvestal",
         "repo": "fm1-base",
-        "rev": "97bb325e54d1f5a2187228956a350a2416f1c9f7",
+        "rev": "30ec73719322a81822e74907e08712e9a22a92f3",
         "type": "github"
       },
       "original": {
         "owner": "charlesvestal",
         "repo": "fm1-base",
-        "rev": "97bb325e54d1f5a2187228956a350a2416f1c9f7",
         "type": "github"
       }
     },

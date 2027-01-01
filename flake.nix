@@ -113,13 +113,13 @@
     # charlesvestal/fm1-base. Its whole instrument is app/dsp/amb.c plus amb.h;
     # this repository merges that into the SLOOP firmware as a second instrument.
     fm1-amb = {
-      url = "github:charlesvestal/fm1-amb/v1.3.3";
+      url = "github:charlesvestal/fm1-amb";
       flake = false;
     };
     # The FM-1 base AMB-1 builds on. Only include/fastmath.h is used here: amb.c
     # needs its float-only maths (the FM-1 links no libm).
     fm1-base = {
-      url = "github:charlesvestal/fm1-base/97bb325e54d1f5a2187228956a350a2416f1c9f7";
+      url = "github:charlesvestal/fm1-base";
       flake = false;
     };
     # CHOPPAH: the M-VAVE FM-1 break machine. The ZT706S drum source uses its
