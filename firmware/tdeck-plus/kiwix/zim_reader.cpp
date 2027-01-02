@@ -1,10 +1,12 @@
 #include "zim_reader.h"
+#include "psram_alloc.h"
 
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
+#define ZSTD_STATIC_LINKING_ONLY
 #include <zstd.h>
 
 #ifndef fseeko
@@ -44,6 +46,21 @@ void setError(char *err, size_t cap, const char *fmt, ...)
 
 char lower(char c) { return (char)tolower((unsigned char)c); }
 
+void *zstdPsramAlloc(void *, size_t size) { return psramPreferAlloc(size); }
+void zstdPsramFree(void *, void *ptr) { psramPreferFree(ptr); }
+
+struct PsramGuard
+{
+    uint8_t *ptr = nullptr;
+    ~PsramGuard() { psramPreferFree(ptr); }
+    uint8_t *release()
+    {
+        uint8_t *p = ptr;
+        ptr = nullptr;
+        return p;
+    }
+};
+
 } // namespace
 
 ZimArchive::~ZimArchive() { close(); }
@@ -63,6 +80,9 @@ void ZimArchive::close(void)
 bool ZimArchive::readAt(uint64_t off, void *dst, size_t n)
 {
     if (!_fp) {
+        return false;
+    }
+    if (off > (uint64_t)INT64_MAX || (sizeof(off_t) == 4 && off > (uint64_t)INT32_MAX)) {
         return false;
     }
     if (fseeko(_fp, (off_t)off, SEEK_SET) != 0) {
@@ -534,8 +554,13 @@ bool ZimArchive::findByPath(const char *fullPath, ZimEntry &out)
     return false;
 }
 
-bool ZimArchive::readCluster(uint32_t cluster, std::vector<uint8_t> &out, char *err, size_t errCap)
+bool ZimArchive::readClusterPsram(uint32_t cluster, uint8_t **outData, size_t *outLen,
+                                  bool &extended, char *err, size_t errCap)
 {
+    *outData = nullptr;
+    *outLen = 0;
+    extended = false;
+
     if (cluster >= _clusterCount) {
         setError(err, errCap, "cluster %u out of range", cluster);
         return false;
@@ -569,13 +594,21 @@ bool ZimArchive::readCluster(uint32_t cluster, std::vector<uint8_t> &out, char *
         return false;
     }
     const uint8_t compression = info & 0x0F;
+    extended = (info & 0x10) != 0;
 
     if (compression == 0 || compression == 1) {
-        out.resize(compressedLen);
-        if (!readAt(start + 1, out.data(), compressedLen)) {
+        PsramGuard raw;
+        raw.ptr = (uint8_t *)psramPreferAlloc(compressedLen);
+        if (!raw.ptr) {
+            setError(err, errCap, "out of memory for cluster");
+            return false;
+        }
+        if (!readAt(start + 1, raw.ptr, compressedLen)) {
             setError(err, errCap, "cluster read failed");
             return false;
         }
+        *outData = raw.release();
+        *outLen = compressedLen;
         return true;
     }
 
@@ -587,54 +620,120 @@ bool ZimArchive::readCluster(uint32_t cluster, std::vector<uint8_t> &out, char *
         return false;
     }
 
-    std::vector<uint8_t> compressed(compressedLen);
-    if (!readAt(start + 1, compressed.data(), compressedLen)) {
+    PsramGuard compressed;
+    compressed.ptr = (uint8_t *)psramPreferAlloc(compressedLen);
+    if (!compressed.ptr) {
+        setError(err, errCap, "out of memory for compressed cluster");
+        return false;
+    }
+    if (!readAt(start + 1, compressed.ptr, compressedLen)) {
         setError(err, errCap, "cluster read failed");
         return false;
     }
 
-    unsigned long long frameSize = ZSTD_getFrameContentSize(compressed.data(), compressedLen);
-    if (frameSize == ZSTD_CONTENTSIZE_ERROR || frameSize == ZSTD_CONTENTSIZE_UNKNOWN) {
-        setError(err, errCap, "zstd frame has no content size");
-        return false;
-    }
-    if (frameSize > c_maxClusterBytes) {
-        setError(err, errCap, "decompressed cluster too large");
+    // Keep ZSTD_DCtx (~128 KB) in PSRAM rather than internal DRAM.
+    const ZSTD_customMem customMem = {zstdPsramAlloc, zstdPsramFree, nullptr};
+    ZSTD_DCtx *dctx = ZSTD_createDCtx_advanced(customMem);
+    if (!dctx) {
+        setError(err, errCap, "out of memory for zstd decoder");
         return false;
     }
 
-    out.resize((size_t)frameSize);
-    size_t rc = ZSTD_decompress(out.data(), out.size(), compressed.data(), compressedLen);
-    if (ZSTD_isError(rc)) {
-        setError(err, errCap, "zstd: %s", ZSTD_getErrorName(rc));
+    unsigned long long frameSize = ZSTD_getFrameContentSize(compressed.ptr, compressedLen);
+    if (frameSize == ZSTD_CONTENTSIZE_ERROR) {
+        ZSTD_freeDCtx(dctx);
+        setError(err, errCap, "invalid zstd frame");
         return false;
     }
-    out.resize(rc);
+
+    if (frameSize != ZSTD_CONTENTSIZE_UNKNOWN) {
+        if (frameSize > c_maxClusterBytes) {
+            ZSTD_freeDCtx(dctx);
+            setError(err, errCap, "decompressed cluster too large");
+            return false;
+        }
+        PsramGuard decoded;
+        decoded.ptr = (uint8_t *)psramPreferAlloc((size_t)frameSize);
+        if (!decoded.ptr) {
+            ZSTD_freeDCtx(dctx);
+            setError(err, errCap, "out of memory for cluster");
+            return false;
+        }
+        size_t rc = ZSTD_decompressDCtx(dctx, decoded.ptr, (size_t)frameSize, compressed.ptr,
+                                        compressedLen);
+        ZSTD_freeDCtx(dctx);
+        if (ZSTD_isError(rc)) {
+            setError(err, errCap, "zstd: %s", ZSTD_getErrorName(rc));
+            return false;
+        }
+        *outData = decoded.release();
+        *outLen = rc;
+        return true;
+    }
+
+    // Streaming decompression for libzim archives whose zstd frame omits the
+    // content size header (ZSTD_CONTENTSIZE_UNKNOWN).
+    size_t cap = compressedLen * 4;
+    if (cap < 64 * 1024) cap = 64 * 1024;
+    if (cap > c_maxClusterBytes) cap = c_maxClusterBytes;
+    PsramGuard decoded;
+    decoded.ptr = (uint8_t *)psramPreferAlloc(cap);
+    if (!decoded.ptr) {
+        ZSTD_freeDCtx(dctx);
+        setError(err, errCap, "out of memory for cluster");
+        return false;
+    }
+    ZSTD_inBuffer in = {compressed.ptr, compressedLen, 0};
+    size_t total = 0;
+    while (in.pos < in.size) {
+        if (total == cap) {
+            if (cap >= c_maxClusterBytes) {
+                ZSTD_freeDCtx(dctx);
+                setError(err, errCap, "decompressed cluster too large");
+                return false;
+            }
+            size_t nextCap = cap * 2;
+            if (nextCap > c_maxClusterBytes) nextCap = c_maxClusterBytes;
+            uint8_t *grown = (uint8_t *)psramPreferRealloc(decoded.ptr, nextCap);
+            if (!grown) {
+                ZSTD_freeDCtx(dctx);
+                setError(err, errCap, "out of memory for cluster");
+                return false;
+            }
+            decoded.ptr = grown;
+            cap = nextCap;
+        }
+        ZSTD_outBuffer outBuf = {decoded.ptr + total, cap - total, 0};
+        size_t rc = ZSTD_decompressStream(dctx, &outBuf, &in);
+        if (ZSTD_isError(rc)) {
+            ZSTD_freeDCtx(dctx);
+            setError(err, errCap, "zstd: %s", ZSTD_getErrorName(rc));
+            return false;
+        }
+        total += outBuf.pos;
+        if (rc == 0) break;
+    }
+    ZSTD_freeDCtx(dctx);
+    *outData = decoded.release();
+    *outLen = total;
     return true;
 }
 
-bool ZimArchive::readBlob(const ZimEntry &entry, std::vector<uint8_t> &out, char *err, size_t errCap)
+bool ZimArchive::readBlobPsram(const ZimEntry &entry, uint8_t **outData, size_t *outLen,
+                               size_t maxBytes, char *err, size_t errCap)
 {
-    out.clear();
+    *outData = nullptr;
+    *outLen = 0;
     if (entry.isRedirect) {
         setError(err, errCap, "redirect entry has no blob");
         return false;
     }
 
-    std::vector<uint8_t> cluster;
-    if (!readCluster(entry.cluster, cluster, err, errCap)) {
-        return false;
-    }
-
-    // The extended-offset flag (bit 4) lives in the cluster info byte at the
-    // cluster's file offset; readCluster consumed only the byte, so re-read it.
-    uint64_t start = 0;
+    PsramGuard cluster;
+    size_t clusterLen = 0;
     bool ext = false;
-    if (readU64(_clusterPtrPos + (uint64_t)entry.cluster * 8, start)) {
-        uint8_t info = 0;
-        if (readAt(start, &info, 1)) {
-            ext = (info & 0x10) != 0;
-        }
+    if (!readClusterPsram(entry.cluster, &cluster.ptr, &clusterLen, ext, err, errCap)) {
+        return false;
     }
     if (ext && _major != 6) {
         setError(err, errCap, "extended cluster in a v5 archive");
@@ -645,10 +744,10 @@ bool ZimArchive::readBlob(const ZimEntry &entry, std::vector<uint8_t> &out, char
     const size_t offsetSize = ext ? 8 : 4;
     auto readOffset = [&](size_t index, uint64_t &value) -> bool {
         size_t pos = index * offsetSize;
-        if (pos + offsetSize > cluster.size()) {
+        if (pos + offsetSize > clusterLen) {
             return false;
         }
-        value = ext ? le64(cluster.data() + pos) : le32(cluster.data() + pos);
+        value = ext ? le64(cluster.ptr + pos) : le32(cluster.ptr + pos);
         return true;
     };
 
@@ -670,10 +769,37 @@ bool ZimArchive::readBlob(const ZimEntry &entry, std::vector<uint8_t> &out, char
         setError(err, errCap, "blob offset unreadable");
         return false;
     }
-    if (end < begin || end > cluster.size()) {
+    if (end < begin || end > clusterLen) {
         setError(err, errCap, "blob bounds invalid");
         return false;
     }
-    out.assign(cluster.begin() + (ptrdiff_t)begin, cluster.begin() + (ptrdiff_t)end);
+    const size_t blobLen = (size_t)(end - begin);
+    if (maxBytes && blobLen > maxBytes) {
+        setError(err, errCap, "article too large (%u KB)", (unsigned)(blobLen / 1024));
+        return false;
+    }
+    uint8_t *copy = (uint8_t *)psramPreferAlloc(blobLen ? blobLen : 1);
+    if (!copy) {
+        setError(err, errCap, "out of memory for article");
+        return false;
+    }
+    if (blobLen) {
+        memcpy(copy, cluster.ptr + begin, blobLen);
+    }
+    *outData = copy;
+    *outLen = blobLen;
+    return true;
+}
+
+bool ZimArchive::readBlob(const ZimEntry &entry, std::vector<uint8_t> &out, char *err, size_t errCap)
+{
+    out.clear();
+    uint8_t *buf = nullptr;
+    size_t len = 0;
+    if (!readBlobPsram(entry, &buf, &len, 0, err, errCap)) {
+        return false;
+    }
+    out.assign(buf, buf + len);
+    psramPreferFree(buf);
     return true;
 }

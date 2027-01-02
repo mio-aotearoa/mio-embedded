@@ -18,6 +18,7 @@
 #include "lexbor_enc_tables.h"
 #include "i18n.h"
 #include "psram_alloc.h"
+#include "task_spawn.h"
 #include "url_util.h"   // bare host -> https://
 #include "ime_mode.h"
 #include "tactilebrowser_core.h"
@@ -49,15 +50,18 @@ void lexborUsePsram()
 }
 
 constexpr uint32_t kBg = 0x101418;
-constexpr size_t kMaxHtml = 16384;
+// Stream HTML directly into PSRAM: real pages routinely have >16 KB of <head>
+// markup before <body> starts.
+constexpr size_t kMaxHtml = 128 * 1024;
 
 struct FetchState
 {
     volatile bool running;
     volatile bool done;
     volatile bool ok;
-    volatile bool discard;
-    char url[1536];  // CDN redirect URLs are long (same budget as http_download)
+    volatile uint32_t gen;  // bumped on close/new fetch so stale results are dropped
+    char reqUrl[1536];
+    char url[1536];  // final URL after redirects (same budget as http_download)
     char *body;
     size_t len;
     char *scripted;
@@ -66,6 +70,20 @@ struct FetchState
 };
 
 FetchState s_fetch = {};
+TaskHandle_t s_fetchTask = nullptr;
+StaticTaskMem s_fetchMem{};
+char s_currentUrl[1536] = {};  // last rendered URL, for resolving relative links
+
+void clearFetchResult()
+{
+    psramPreferFree(s_fetch.scripted);
+    psramPreferFree(s_fetch.body);
+    s_fetch.scripted = nullptr;
+    s_fetch.scriptedLen = 0;
+    s_fetch.body = nullptr;
+    s_fetch.len = 0;
+    s_fetch.ok = false;
+}
 
 // Optional embed path (browserRenderInto): when a host page owns the chrome,
 // link taps go there instead of to BrowserApp.
@@ -93,10 +111,13 @@ static uint32_t colorLuma(uint32_t c)
 void *rCreateLabel(Renderer *r, const char *text, int x, int y)
 {
     if (!r || !r->platform_data) return nullptr;
-    lv_obj_t *label = lv_label_create((lv_obj_t *)r->platform_data);
+    lv_obj_t *parent = (lv_obj_t *)r->platform_data;
+    lv_obj_t *label = lv_label_create(parent);
     lv_label_set_text(label, text ? text : "");
     lv_obj_set_pos(label, x, y);
-    lv_obj_set_width(label, lv_pct(100));
+    const lv_coord_t pw = lv_obj_get_content_width(parent);
+    const lv_coord_t avail = pw > x ? (pw - x) : (lv_disp_get_hor_res(nullptr) - 12);
+    lv_obj_set_width(label, avail > 24 ? avail : 24);
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(label, lv_color_hex(kWebInk), LV_PART_MAIN);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_SCROLLABLE);
@@ -198,7 +219,9 @@ void rClearContainer(Renderer *, void *container)
 
 int rGetHeight(Renderer *, void *widget)
 {
-    return widget ? (int)lv_obj_get_height((lv_obj_t *)widget) : 0;
+    if (!widget) return 0;
+    lv_obj_update_layout((lv_obj_t *)widget);
+    return (int)lv_obj_get_height((lv_obj_t *)widget);
 }
 
 void rSetTextStyle(Renderer *, void *widget, int font_size, bool bold)
@@ -211,12 +234,13 @@ void rSetTextStyle(Renderer *, void *widget, int font_size, bool bold)
 void rRegisterLink(Renderer *, void *widget, const char *url)
 {
     if (!widget || !url) return;
-    char *copy = (char *)malloc(strlen(url) + 1);
+    char *copy = (char *)psramPreferAlloc(strlen(url) + 1);
     if (!copy) return;
     strcpy(copy, url);
     lv_obj_set_style_text_decor((lv_obj_t *)widget, LV_TEXT_DECOR_UNDERLINE, LV_PART_MAIN);
     lv_obj_add_flag((lv_obj_t *)widget, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb((lv_obj_t *)widget, BrowserApp::linkCb, LV_EVENT_CLICKED, copy);
+    lv_obj_add_event_cb((lv_obj_t *)widget, BrowserApp::linkDelCb, LV_EVENT_DELETE, copy);
 }
 
 RenderInterface s_iface = {
@@ -331,6 +355,12 @@ bool BrowserApp::open(void)
     // makes wadamesh's key handler type straight into it.
     appPageBindTextField(ta_);
 
+    // Reserve the fetch worker stack now while internal heap still has a
+    // contiguous block (same pattern as Kiwix catalogue / http_download).
+    static const uint32_t kStackSizes[] = {12 * 1024, 10 * 1024, 8 * 1024};
+    (void)staticTaskSpawn(&s_fetchTask, &s_fetchMem, fetchTask, "browser-fetch", nullptr, 3, 0,
+                          kStackSizes, sizeof kStackSizes / sizeof kStackSizes[0], "browser");
+
     setStatus(TR("Enter a URL"));
     timer_ = lv_timer_create(tickCb, 200, nullptr);
     return true;
@@ -340,16 +370,14 @@ void BrowserApp::close(void)
 {
     if (encStarted_) httpDownloadCancel();
     encStarted_ = false;
-    s_fetch.discard = true;
+    __atomic_add_fetch(&s_fetch.gen, 1, __ATOMIC_ACQ_REL);
     if (__atomic_exchange_n(&s_fetch.done, false, __ATOMIC_ACQ_REL))
     {
-        free(s_fetch.scripted);
-        free(s_fetch.body);
-        s_fetch.scripted = nullptr;
-        s_fetch.scriptedLen = 0;
-        s_fetch.body = nullptr;
-        s_fetch.len = 0;
-        s_fetch.ok = false;
+        clearFetchResult();
+    }
+    if (!__atomic_load_n(&s_fetch.running, __ATOMIC_ACQUIRE))
+    {
+        staticTaskRelease(&s_fetchTask, &s_fetchMem);
     }
     if (timer_)
     {
@@ -382,7 +410,7 @@ void BrowserApp::navigate(const char *url)
 {
     // Typing a bare host ("example.com") means https: that is what the firmware
     // can fetch, and it is what an address bar is expected to assume.
-    char full[256];
+    char full[1536];
     if (!urlComplete(url, full, sizeof full))
     {
         notify(TR("That URL is too long"));
@@ -394,7 +422,7 @@ void BrowserApp::navigate(const char *url)
         notify(TR("Only http:// and https:// URLs are supported"));
         return;
     }
-    if (s_fetch.running)
+    if (__atomic_load_n(&s_fetch.running, __ATOMIC_ACQUIRE))
     {
         notify(TR("A page is already loading"), 1600);
         return;
@@ -405,98 +433,145 @@ void BrowserApp::navigate(const char *url)
         return;
     }
 
-    memset((void *)&s_fetch, 0, sizeof s_fetch);
+    static const uint32_t kStackSizes[] = {12 * 1024, 10 * 1024, 8 * 1024};
+    if (!staticTaskSpawn(&s_fetchTask, &s_fetchMem, fetchTask, "browser-fetch", nullptr, 3, 0,
+                         kStackSizes, sizeof kStackSizes / sizeof kStackSizes[0], "browser"))
+    {
+        notify(TR("Cannot start the fetch"));
+        return;
+    }
+
+    if (__atomic_exchange_n(&s_fetch.done, false, __ATOMIC_ACQ_REL))
+    {
+        clearFetchResult();
+    }
+    s_fetch.err[0] = 0;
+    snprintf(s_fetch.reqUrl, sizeof s_fetch.reqUrl, "%s", full);
     snprintf(s_fetch.url, sizeof s_fetch.url, "%s", full);
-    if (ta_ && strcmp(lv_textarea_get_text(ta_), full) != 0)
+    if (ta_ && strlen(full) <= 255 && strcmp(lv_textarea_get_text(ta_), full) != 0)
     {
         // Show what is actually fetched ("example.com" gains its https://), but
         // never fight the user's own text when it already matches.
         lv_textarea_set_text(ta_, full);
         lv_textarea_set_cursor_pos(ta_, LV_TEXTAREA_CURSOR_LAST);
     }
-    s_fetch.running = true;
+    __atomic_add_fetch(&s_fetch.gen, 1, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&s_fetch.running, true, __ATOMIC_RELEASE);
     setStatus(TR("Connecting\xE2\x80\xA6"));
-
-    if (xTaskCreatePinnedToCore(fetchTask, "browser-fetch", 16384, nullptr, 1, nullptr, 0) != pdPASS)
-    {
-        s_fetch.running = false;
-        notify(TR("Cannot start the fetch"));
-    }
+    xTaskNotifyGive(s_fetchTask);
 }
 
 void BrowserApp::fetchTask(void *)
 {
-    FetchState &f = s_fetch;
     httpTlsUsePsram();
-
-    char current[1536];
-    snprintf(current, sizeof current, "%s", f.url);
-    HttpFetch fetch;
-    if (!fetch.openGet(current, current, sizeof current, f.err, sizeof f.err,
-                       /*connectTimeoutMs=*/9000, /*readTimeoutMs=*/9000, /*maxHops=*/4))
+    for (;;)
     {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+        FetchState &f = s_fetch;
+        const uint32_t myGen = __atomic_load_n(&f.gen, __ATOMIC_ACQUIRE);
+
+        char current[1536];
+        snprintf(current, sizeof current, "%s", f.reqUrl);
+        HttpFetch fetch;
+        if (!fetch.openGet(current, current, sizeof current, f.err, sizeof f.err,
+                           /*connectTimeoutMs=*/12000, /*readTimeoutMs=*/15000, /*maxHops=*/4))
+        {
+            if (__atomic_load_n(&f.gen, __ATOMIC_ACQUIRE) == myGen)
+            {
+                f.ok = false;
+                __atomic_store_n(&f.done, true, __ATOMIC_RELEASE);
+            }
+            __atomic_store_n(&f.running, false, __ATOMIC_RELEASE);
+            continue;
+        }
+
+        // Stream directly into a PSRAM buffer instead of HTTPClient::getString(),
+        // which allocates the whole response in scarce internal DRAM.
+        char *buf = (char *)psramPreferAlloc(kMaxHtml + 1);
+        if (!buf)
+        {
+            fetch.close();
+            if (__atomic_load_n(&f.gen, __ATOMIC_ACQUIRE) == myGen)
+            {
+                snprintf(f.err, sizeof f.err, "%s", "Out of memory for the page");
+                f.ok = false;
+                __atomic_store_n(&f.done, true, __ATOMIC_RELEASE);
+            }
+            __atomic_store_n(&f.running, false, __ATOMIC_RELEASE);
+            continue;
+        }
+
+        WiFiClient *stream = fetch.stream();
+        size_t len = 0;
+        const uint64_t expected = fetch.contentLength64();
+        uint32_t lastData = millis();
+        while (len < kMaxHtml)
+        {
+            if (__atomic_load_n(&f.gen, __ATOMIC_ACQUIRE) != myGen) break;
+            if (expected && len >= expected) break;
+            const size_t avail = stream ? (size_t)stream->available() : 0;
+            if (!avail)
+            {
+                if (!fetch.client().connected() || millis() - lastData > 15000) break;
+                delay(2);
+                continue;
+            }
+            size_t want = kMaxHtml - len;
+            if (avail < want) want = avail;
+            if (want > 1024) want = 1024;
+            const int got = stream->readBytes(buf + len, want);
+            if (got <= 0) break;
+            len += (size_t)got;
+            lastData = millis();
+        }
+        fetch.close();
+        buf[len] = 0;
+
+        if (__atomic_load_n(&f.gen, __ATOMIC_ACQUIRE) != myGen)
+        {
+            psramPreferFree(buf);
+            __atomic_store_n(&f.running, false, __ATOMIC_RELEASE);
+            continue;
+        }
+
+        // Keep the final URL after redirects for link resolution / status.
+        snprintf(f.url, sizeof f.url, "%s", current);
+
+        size_t scriptedLen = 0;
+        char *scripted = browserJsApplyScripts(buf, len, &scriptedLen);
+
+        if (__atomic_load_n(&f.gen, __ATOMIC_ACQUIRE) != myGen)
+        {
+            psramPreferFree(scripted);
+            psramPreferFree(buf);
+            __atomic_store_n(&f.running, false, __ATOMIC_RELEASE);
+            continue;
+        }
+
+        f.body = buf;
+        f.len = len;
+        f.scripted = scripted;
+        f.scriptedLen = scriptedLen;
+        f.ok = true;
         __atomic_store_n(&f.done, true, __ATOMIC_RELEASE);
-        f.running = false;
-        vTaskDelete(nullptr);
-        return;
+        __atomic_store_n(&f.running, false, __ATOMIC_RELEASE);
     }
-
-    // Keep the final URL after redirects for link resolution / status.
-    snprintf(f.url, sizeof f.url, "%s", current);
-
-    String body = fetch.client().getString();
-    fetch.close();
-
-    if (f.discard)
-    {
-        f.running = false;
-        vTaskDelete(nullptr);
-        return;
-    }
-
-    size_t len = body.length();
-    if (len > kMaxHtml) len = kMaxHtml;
-    char *buf = (char *)malloc(len + 1);
-    if (!buf)
-    {
-        snprintf(f.err, sizeof f.err, "%s", "Out of memory for the page");
-        __atomic_store_n(&f.done, true, __ATOMIC_RELEASE);
-        f.running = false;
-        vTaskDelete(nullptr);
-        return;
-    }
-    memcpy(buf, body.c_str(), len);
-    buf[len] = 0;
-
-    f.body = buf;
-    f.len = len;
-    f.ok = true;
-    size_t scriptedLen = 0;
-    f.scripted = browserJsApplyScripts(buf, len, &scriptedLen);
-    f.scriptedLen = scriptedLen;
-
-    if (f.discard)
-    {
-        free(f.scripted);
-        free(f.body);
-        f.scripted = nullptr;
-        f.body = nullptr;
-        f.running = false;
-        vTaskDelete(nullptr);
-        return;
-    }
-
-    __atomic_store_n(&f.done, true, __ATOMIC_RELEASE);
-    f.running = false;
-    vTaskDelete(nullptr);
 }
 
 void BrowserApp::renderPage(void)
 {
     if (!view_ || !s_fetch.ok || !s_fetch.body) return;
 
+    snprintf(s_currentUrl, sizeof s_currentUrl, "%s", s_fetch.url);
+    if (ta_ && strlen(s_fetch.url) <= 255)
+    {
+        lv_textarea_set_text(ta_, s_fetch.url);
+        lv_textarea_set_cursor_pos(ta_, LV_TEXTAREA_CURSOR_LAST);
+    }
+
     lv_obj_clean(view_);
-    const lv_coord_t w = lv_obj_get_width(view_);
+    const lv_coord_t w = lv_obj_get_content_width(view_);
 
     // Inline scripts were executed on the fetch worker, keeping Duktape off the
     // LVGL timer task. document.write() output replaces each script block.
@@ -504,7 +579,7 @@ void BrowserApp::renderPage(void)
     const size_t htmlLen = s_fetch.scripted ? s_fetch.scriptedLen : s_fetch.len;
 
     const RenderResult result = tactilebrowser_render_html_string(
-        s_fetch.url, html, htmlLen, view_, w, 4000);
+        s_fetch.url, html, htmlLen, view_, w > 0 ? w : lv_obj_get_width(view_), 4000);
 
     if (result != RENDER_SUCCESS)
     {
@@ -559,15 +634,31 @@ void BrowserApp::viewCb(lv_event_t *)
     appPageBindTextField(nullptr);
 }
 
+void BrowserApp::linkDelCb(lv_event_t *e)
+{
+    psramPreferFree(lv_event_get_user_data(e));
+}
+
 void BrowserApp::linkCb(lv_event_t *e)
 {
     const char *url = (const char *)lv_event_get_user_data(e);
-    if (!url) return;
+    if (!url || !url[0]) return;
+    // Copy and resolve relative links against the current page URL before
+    // navigation (which cleans the widget tree and frees `url`).
+    char resolved[1536];
+    if (strncmp(url, "http://", 7) == 0 || strncmp(url, "https://", 8) == 0)
+    {
+        snprintf(resolved, sizeof resolved, "%s", url);
+    }
+    else if (!s_currentUrl[0] || !httpResolveRedirect(s_currentUrl, url, resolved, sizeof resolved))
+    {
+        snprintf(resolved, sizeof resolved, "%s", url);
+    }
     // The handler fires from inside the renderer's own widget tree; replacing
     // the tree here would delete the widget that is still dispatching.
     appPageBindTextField(nullptr);   // following a link is not typing
-    if (s_active) s_active->navigate(url);
-    else if (s_into_link_cb) s_into_link_cb(url);   // embed host owns navigation
+    if (s_active) s_active->navigate(resolved);
+    else if (s_into_link_cb) s_into_link_cb(resolved);   // embed host owns navigation
 }
 
 void BrowserApp::pullEncTables(void)
@@ -581,6 +672,8 @@ void BrowserApp::pullEncTables(void)
     const HttpDownloadState &st = httpDownloadState();
     if (!encStarted_)
     {
+        // Avoid spawning a second TLS worker while a page fetch is running.
+        if (__atomic_load_n(&s_fetch.running, __ATOMIC_ACQUIRE)) return;
         if (WiFi.status() != WL_CONNECTED || httpDownloadBusy()) return;
         if (!httpDownloadWarmup()) return;
         if (!httpDownloadStart(LEXBOR_ENC_TABLES_URL, LEXBOR_ENC_TABLES_PATH, 0))
@@ -601,6 +694,7 @@ void BrowserApp::pullEncTables(void)
     char err[96];
     snprintf(err, sizeof err, "%s", st.err);
     httpDownloadClearDone();
+    httpDownloadRelease();
     encStarted_ = false;
     encWanted_ = false;  // one attempt per session
 
@@ -620,23 +714,18 @@ void BrowserApp::tickCb(lv_timer_t *)
 
     if (app->encWanted_) app->pullEncTables();
 
-    if (__atomic_load_n(&s_fetch.done, __ATOMIC_ACQUIRE) && s_fetch.ok)
+    if (__atomic_exchange_n(&s_fetch.done, false, __ATOMIC_ACQ_REL))
     {
-        s_fetch.done = false;
-        app->renderPage();
-        free(s_fetch.scripted);
-        s_fetch.scripted = nullptr;
-        s_fetch.scriptedLen = 0;
-        free(s_fetch.body);
-        s_fetch.body = nullptr;
-        s_fetch.len = 0;
-        s_fetch.ok = false;
+        if (s_fetch.ok)
+        {
+            app->renderPage();
+        }
+        else
+        {
+            app->notify(s_fetch.err[0] ? s_fetch.err : TR("The page could not be loaded"), 3200);
+        }
+        clearFetchResult();
         return;
-    }
-    if (__atomic_load_n(&s_fetch.done, __ATOMIC_ACQUIRE) && !s_fetch.ok)
-    {
-        s_fetch.done = false;
-        app->notify(s_fetch.err[0] ? s_fetch.err : TR("The page could not be loaded"), 3200);
     }
 }
 
@@ -660,7 +749,7 @@ bool browserRenderInto(lv_obj_t* parent, const char* url, const char* html, size
     const bool had_scripts = scripted != nullptr;
     const RenderResult result = tactilebrowser_render_html_string(
         url ? url : "", doc, docLen, parent, lv_obj_get_width(parent), 4000);
-    free(scripted);
+    psramPreferFree(scripted);
     switch (result)
     {
         case RENDER_SUCCESS:      s_render_error = "ok"; break;

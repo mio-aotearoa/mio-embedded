@@ -27,12 +27,15 @@ class KiwixApp
   private:
     static constexpr size_t kMaxFiles = 24;
     static constexpr size_t kMaxResults = 60;
+    static constexpr size_t kMaxCatalogRows = 80;
 
     ~KiwixApp();
     bool open(void);
     void close(void);
     void showArchives(void);
+    void scanArchiveDir(const char *dirPath);
     void showTitles(const char *prefix);
+    void renderCatalogRows(const char *filter);
     bool openArchive(const char *path);
     void openArticle(const ZimEntry &entry);
     void setStatus(const char *msg);
@@ -43,12 +46,14 @@ class KiwixApp
     static void showCatalogueAsync(void *p);
 
     static void archiveCb(lv_event_t *e);
+    static void backToArchivesCb(lv_event_t *e);
     static void downloadCb(lv_event_t *e);
     static void urlReadyCb(lv_event_t *e);
     static void urlCancelCb(lv_event_t *e);
     static void downloadTickCb(lv_timer_t *t);
     static void itemCb(lv_event_t *e);
     static void searchCb(lv_event_t *e);
+    static void searchCancelCb(lv_event_t *e);
     static void catalogueCb(lv_event_t *e);
     static void catalogItemCb(lv_event_t *e);
     static void catalogUpCb(lv_event_t *e);
@@ -68,6 +73,7 @@ class KiwixApp
     lv_timer_t *dlTimer_ = nullptr;
     lv_timer_t *catTimer_ = nullptr;
     size_t catRows_ = 0;   // rows are only built once the listing has arrived
+    bool catMode_ = false; // true while browsing the online catalogue
 
     ZimArchive archive_;
     char archivePaths_[kMaxFiles][192] = {};
@@ -76,7 +82,8 @@ class KiwixApp
     // share a title prefix, and re-searching for the label would open the
     // first match instead of the row the user actually tapped.
     std::vector<ZimEntry> rowEntries_;
-    // Catalogue rows, keyed the same way: by index into this vector.
-    std::vector<KiwixCatalogItem> catItems_;
+    // Catalogue items stay in PSRAM (up to ~2500 entries for wikipedia/).
+    KiwixCatalogItem *catItems_ = nullptr;
+    size_t catItemCount_ = 0;
     std::string catDir_;
 };

@@ -92,6 +92,24 @@ static void broken_script_reports_error(void)
     free(out);
 }
 
+static void non_js_script_types_skipped(void)
+{
+    const char *html =
+        "<body>"
+        "<script type=\"application/ld+json\">{\"@type\":\"WebPage\"}</script>"
+        "<script type=\"module\">import x from './a.js';</script>"
+        "<script type=\"text/javascript\">var s = 'type=\"foo\"'; document.write('<p>' + s + '</p>');</script>"
+        "</body>";
+    size_t len = 0;
+    char *out = browserJsApplyScripts(html, strlen(html), &len);
+    CHECK(out != nullptr);
+    if (!out) return;
+    CHECK(browserJsLastError()[0] == 0);
+    CHECK(strstr(out, "<p>type=\"foo\"</p>") != nullptr);
+    CHECK(strstr(out, "@type") == nullptr);
+    free(out);
+}
+
 int main(void)
 {
     writes_build_markup();
@@ -99,6 +117,7 @@ int main(void)
     no_script_passes_through();
     external_script_skipped();
     broken_script_reports_error();
+    non_js_script_types_skipped();
 
     if (s_fails) printf("%d check(s) failed\n", s_fails);
     else printf("all browser JS checks passed\n");

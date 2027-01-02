@@ -101,7 +101,9 @@ Do not land pure formatting-only diffs in patches.
   pointers bound from one SD blob (`/browser/lexbor-enc.bin`) and gates the
   decoder on `lxb_encoding_multi_assets_loaded`.
 * **TactileBrowserCore** — `0001` Lexbor CSS inline-parse API compatibility;
-  `0002` `set_text_style` render hook; `0003` default dark-ink-on-paper colours.
+  `0002` `set_text_style` render hook; `0003` default dark-ink-on-paper colours;
+  `0004` preserve clickable links inside paragraphs, pass resolved full URLs to
+  link handlers, wrap inline runs, and use container-relative child coordinates.
 * **esp32-ai** — `0001` `LLM_DEQ_ROW` hook for SD-backed weights; `0002`
   `LLM_Q8_ACT_BUF` hook so the port supplies a shared quantised activation
   buffer (4 KB internal RAM instead of 8 KB).

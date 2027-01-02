@@ -120,15 +120,35 @@ bool scriptIsExternal(const char *html, size_t from, size_t to)
     return findCi(html, to, from, " src") != SIZE_MAX;
 }
 
-// Plain JavaScript only: Elk-style modules and JSON data blocks are left alone.
+// Duktape heap allocator adapters: keep JS heap in PSRAM on ESP32-S3 so
+// internal DRAM stays free for Wi-Fi/TLS and LVGL.
+void *dukPsramAlloc(void *, duk_size_t size) { return psramPreferAlloc(size); }
+void *dukPsramRealloc(void *, void *ptr, duk_size_t size) { return psramPreferRealloc(ptr, size); }
+void dukPsramFree(void *, void *ptr) { psramPreferFree(ptr); }
+
+// Plain JavaScript only: JSON-LD, import maps, and ES modules are left alone.
 bool scriptIsRunnable(const char *html, size_t from, size_t to)
 {
-    const size_t type = findCi(html, to, from, "type=");
+    const size_t type = findCi(html, to, from, "type");
     if (type == SIZE_MAX) return true;
-    size_t p = type + 5;
-    while (p < to && (html[p] == ' ' || html[p] == '"' || html[p] == '\'')) p++;
-    if (p + 15 <= to && strncasecmp(html + p, "text/javascript", 15) == 0) return true;
-    if (p + 22 <= to && strncasecmp(html + p, "application/javascript", 22) == 0) return true;
+    size_t p = type + 4;
+    while (p < to && isspace((unsigned char)html[p])) p++;
+    if (p >= to || html[p] != '=') return true;
+    p++;
+    while (p < to && isspace((unsigned char)html[p])) p++;
+    char quote = 0;
+    if (p < to && (html[p] == '"' || html[p] == '\'')) quote = html[p++];
+    while (p < to && isspace((unsigned char)html[p])) p++;
+    size_t end = p;
+    while (end < to && (quote ? html[end] != quote : (!isspace((unsigned char)html[end]) && html[end] != '>')))
+        end++;
+    while (end > p && isspace((unsigned char)html[end - 1])) end--;
+    const size_t n = end - p;
+    if (n == 0) return true;
+    if (n == 15 && strncasecmp(html + p, "text/javascript", 15) == 0) return true;
+    if (n == 22 && strncasecmp(html + p, "application/javascript", 22) == 0) return true;
+    if (n == 15 && strncasecmp(html + p, "text/ecmascript", 15) == 0) return true;
+    if (n == 22 && strncasecmp(html + p, "application/ecmascript", 22) == 0) return true;
     return false;
 }
 
@@ -170,12 +190,13 @@ char *browserJsApplyScripts(const char *html, size_t len, size_t *outLenOut)
 
     ScriptBudget budget;
     budget.started = std::chrono::steady_clock::now();
-    duk_context *ctx = duk_create_heap(nullptr, nullptr, nullptr, &budget, nullptr);
+    duk_context *ctx =
+        duk_create_heap(dukPsramAlloc, dukPsramRealloc, dukPsramFree, &budget, nullptr);
     if (!ctx) return nullptr;
     installGlobals(ctx);
 
     const size_t outCap = len + kExtraCap + 1;
-    char *out = (char *)malloc(outCap);
+    char *out = (char *)psramPreferAlloc(outCap);
     if (!out)
     {
         duk_destroy_heap(ctx);
@@ -203,13 +224,14 @@ char *browserJsApplyScripts(const char *html, size_t len, size_t *outLenOut)
             break;
         }
 
-        const bool runnable = scriptIsRunnable(html, openEnd + 1, close) &&
+        // Inspect attributes on the opening <script ...> tag, not the body.
+        const bool runnable = scriptIsRunnable(html, open, openEnd + 1) &&
                               !scriptIsExternal(html, open, openEnd + 1);
 
         if (runnable)
         {
             const size_t bodyLen = close - (openEnd + 1);
-            char *src = (char *)malloc(bodyLen + 1);
+            char *src = (char *)psramPreferAlloc(bodyLen + 1);
             if (src)
             {
                 memcpy(src, html + openEnd + 1, bodyLen);
@@ -223,7 +245,7 @@ char *browserJsApplyScripts(const char *html, size_t len, size_t *outLenOut)
                              budget.expired ? "JavaScript time limit exceeded" :
                              (msg ? msg : "JavaScript error"));
                 }
-                free(src);
+                psramPreferFree(src);
                 duk_set_top(ctx, 0);
                 if (s_write) append(out, outCap, &outLen, s_write, s_writeLen);
             }

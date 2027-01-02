@@ -17,6 +17,7 @@ class BrowserApp
     // Called by the link handler and the URL bar.
     void navigate(const char *url);
     static void linkCb(lv_event_t *e);
+    static void linkDelCb(lv_event_t *e);
 
   private:
     ~BrowserApp();

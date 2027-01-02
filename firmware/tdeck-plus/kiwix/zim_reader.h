@@ -64,6 +64,12 @@ class ZimArchive
 
     bool readBlob(const ZimEntry &entry, std::vector<uint8_t> &out, char *err, size_t errCap);
 
+    // Same as readBlob(), but allocates the output buffer with psramPreferAlloc
+    // (caller frees with psramPreferFree) and rejects blobs larger than maxBytes
+    // before copying. Keeps large articles and JPEGs off ESP32 internal DRAM.
+    bool readBlobPsram(const ZimEntry &entry, uint8_t **outData, size_t *outLen, size_t maxBytes,
+                       char *err, size_t errCap);
+
   private:
     bool readAt(uint64_t off, void *dst, size_t n);
     bool readU16(uint64_t off, uint16_t &v);
@@ -71,7 +77,8 @@ class ZimArchive
     bool readU64(uint64_t off, uint64_t &v);
     bool readCString(uint64_t &off, std::string &out);
     bool readDirentAt(uint64_t off, ZimEntry &out);
-    bool readCluster(uint32_t cluster, std::vector<uint8_t> &out, char *err, size_t errCap);
+    bool readClusterPsram(uint32_t cluster, uint8_t **outData, size_t *outLen, bool &extended,
+                          char *err, size_t errCap);
     bool titlePointer(uint32_t titleIndex, uint32_t &entryIndex);
     bool titleEntryAt(uint32_t titleIndex, char &ns, std::string &title, uint32_t &entryIndex);
     bool titleNsBounds(char ns, uint32_t &lo, uint32_t &hi);

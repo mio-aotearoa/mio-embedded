@@ -1,0 +1,182 @@
+diff --git a/tactilebrowser_core/src/dom_renderer.cpp b/tactilebrowser_core/src/dom_renderer.cpp
+index 7f770c1..a9ad512 100644
+--- a/tactilebrowser_core/src/dom_renderer.cpp
++++ b/tactilebrowser_core/src/dom_renderer.cpp
+@@ -164,6 +164,26 @@ static void collect_stylesheets(lxb_dom_node_t *node, const char *base_url) {
+   }
+ }
+ 
++// Check if a DOM subtree contains interactive elements (links, buttons, inputs).
++// Flattening a parent paragraph's text when it wraps an <a> would drop the link.
++static bool has_interactive_descendant(lxb_dom_node_t *node) {
++  lxb_dom_node_t *child = html_parser.get_first_child(node);
++  while (child) {
++    if (child->type == LXB_DOM_NODE_TYPE_ELEMENT) {
++      ElementType t = get_element_type_from_element((lxb_dom_element_t *)child);
++      if (t == ELEMENT_LINK || t == ELEMENT_BUTTON || t == ELEMENT_INPUT_TEXT ||
++          t == ELEMENT_TEXTAREA) {
++        return true;
++      }
++      if (has_interactive_descendant(child)) {
++        return true;
++      }
++    }
++    child = html_parser.get_next_sibling(child);
++  }
++  return false;
++}
++
+ static LayoutNode *build_layout_tree_from_dom(lxb_dom_node_t *dom_node,
+                                               RenderContext *context) {
+   if (!dom_node)
+@@ -285,6 +305,11 @@ static LayoutNode *build_layout_tree_from_dom(lxb_dom_node_t *dom_node,
+     break;
+   }
+ 
++  if (should_extract_text && elem_type != ELEMENT_LINK &&
++      elem_type != ELEMENT_BUTTON && has_interactive_descendant(dom_node)) {
++    should_extract_text = false;
++  }
++
+   if (should_extract_text) {
+     size_t text_len = 0;
+     char *text = html_parser.get_element_text(element, &text_len);
+diff --git a/tactilebrowser_core/src/layout_engine.cpp b/tactilebrowser_core/src/layout_engine.cpp
+index 8d4812c..38233d6 100644
+--- a/tactilebrowser_core/src/layout_engine.cpp
++++ b/tactilebrowser_core/src/layout_engine.cpp
+@@ -725,19 +725,35 @@ void layout_position_node(LayoutNode *node, int parent_x, int parent_y) {
+ 
+   // Position children
+   if (node->first_child) {
+-    int child_x = node->box.x + node->box.padding.left + node->box.border.left;
++    int start_x = node->box.x + node->box.padding.left + node->box.border.left;
++    int max_x = start_x + (node->box.width > 0 ? node->box.width : 300);
++    int child_x = start_x;
+     int child_y = node->box.y + node->box.padding.top + node->box.border.top;
++    int row_height = 0;
+ 
+     LayoutNode *child = node->first_child;
+     while (child) {
+-      layout_position_node(child, child_x, child_y);
+-
+-      // Move down for next block-level child
+       if (child->box.is_block) {
++        if (row_height > 0) {
++          child_y += row_height;
++          child_x = start_x;
++          row_height = 0;
++        }
++        layout_position_node(child, child_x, child_y);
+         child_y += layout_get_total_height(&child->box);
+       } else {
+-        // Inline elements flow horizontally
+-        child_x += layout_get_total_width(&child->box);
++        int cw = layout_get_total_width(&child->box);
++        int ch = layout_get_total_height(&child->box);
++        if (child_x > start_x && child_x + cw > max_x) {
++          child_y += row_height > 0 ? row_height : child->box.line_height;
++          child_x = start_x;
++          row_height = 0;
++        }
++        layout_position_node(child, child_x, child_y);
++        child_x += cw + 4;
++        if (ch > row_height) {
++          row_height = ch;
++        }
+       }
+ 
+       child = child->next_sibling;
+@@ -746,7 +762,7 @@ void layout_position_node(LayoutNode *node, int parent_x, int parent_y) {
+ }
+ 
+ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+-                               void *parent_widget) {
++                               void *parent_widget, int origin_x, int origin_y) {
+   if (!node || !render_ctx || !render_ctx->renderer)
+     return;
+ 
+@@ -766,27 +782,30 @@ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+     renderer->platform_data = parent;
+   }
+ 
++  const int rel_x = node->box.x - origin_x;
++  const int rel_y = node->box.y - origin_y;
++
+   if (node->type == ELEMENT_INPUT_TEXT && iface->create_text_input) {
+     node->widget = iface->create_text_input(
+-        render_ctx->renderer, form_value, placeholder, node->box.x, node->box.y,
++        render_ctx->renderer, form_value, placeholder, rel_x, rel_y,
+         node->box.width, node->box.height);
+     widget = node->widget;
+     layout_apply_background_fill(iface, render_ctx->renderer, &node->box,
+                                  widget);
+   } else if (node->type == ELEMENT_TEXTAREA && iface->create_text_area) {
+     node->widget =
+-        iface->create_text_area(render_ctx->renderer, form_value, node->box.x,
+-                                node->box.y, node->box.width, node->box.height);
++        iface->create_text_area(render_ctx->renderer, form_value, rel_x,
++                                rel_y, node->box.width, node->box.height);
+     widget = node->widget;
+     layout_apply_background_fill(iface, render_ctx->renderer, &node->box,
+                                  widget);
+   } else if (node->text_content && strlen(node->text_content) > 0) {
+     if (node->type == ELEMENT_BUTTON && iface->create_button) {
+       node->widget = iface->create_button(
+-          render_ctx->renderer, node->text_content, node->box.x, node->box.y);
++          render_ctx->renderer, node->text_content, rel_x, rel_y);
+     } else if (iface->create_label) {
+       node->widget = iface->create_label(
+-          render_ctx->renderer, node->text_content, node->box.x, node->box.y);
++          render_ctx->renderer, node->text_content, rel_x, rel_y);
+     }
+ 
+     widget = node->widget;
+@@ -811,9 +830,7 @@ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+ 
+     if (widget && node->type == ELEMENT_LINK && iface->register_link_handler) {
+       const char *link_target =
+-          node->href_path
+-              ? node->href_path
+-              : (node->href_resolved ? node->href_resolved : node->href);
++          node->href_resolved ? node->href_resolved : node->href;
+       if (link_target && link_target[0] != '\0') {
+         iface->register_link_handler(render_ctx->renderer, widget, link_target);
+       }
+@@ -824,8 +841,8 @@ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+     if (reuse_parent) {
+       node->widget = parent;
+     } else if (iface->create_container) {
+-      node->widget = iface->create_container(render_ctx->renderer, node->box.x,
+-                                             node->box.y, node->box.width,
++      node->widget = iface->create_container(render_ctx->renderer, rel_x,
++                                             rel_y, node->box.width,
+                                              node->box.height);
+     }
+ 
+@@ -839,10 +856,17 @@ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+   renderer->platform_data = saved_parent;
+ 
+   void *next_parent = widget ? widget : parent;
++  int next_origin_x = origin_x;
++  int next_origin_y = origin_y;
++  if (widget && widget != parent) {
++    next_origin_x = node->box.x;
++    next_origin_y = node->box.y;
++  }
+ 
+   LayoutNode *child = node->first_child;
+   while (child) {
+-    layout_render_node(child, render_ctx, next_parent);
++    layout_render_node(child, render_ctx, next_parent, next_origin_x,
++                       next_origin_y);
+     child = child->next_sibling;
+   }
+ }
+@@ -851,5 +875,5 @@ static void layout_render_node(LayoutNode *node, RenderContext *render_ctx,
+ void layout_render_tree(LayoutNode *root, RenderContext *render_ctx) {
+   if (!root || !render_ctx)
+     return;
+-  layout_render_node(root, render_ctx, render_ctx->root_container);
++  layout_render_node(root, render_ctx, render_ctx->root_container, 0, 0);
+ }

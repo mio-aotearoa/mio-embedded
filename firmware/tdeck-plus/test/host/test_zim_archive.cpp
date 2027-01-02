@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "psram_alloc.h"
 #include "zim_reader.h"
 
 namespace
@@ -263,6 +264,87 @@ int main(void)
     if (!archive.searchTitles("zzz", 10).empty()) {
         printf("FAIL: unrelated query returned hits\n");
         return 13;
+    }
+
+    // Also test ZSTD clusters: both known-size frames (ZSTD_decompressDCtx) and
+    // unknown-size streaming frames (ZSTD_decompressStream) via readBlobPsram().
+    {
+        static const uint8_t kZstdKnown[] = {
+            0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x16, 0xB1, 0x00, 0x00, 0x08, 0x00,
+            0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x3C, 0x70, 0x3E, 0x5A, 0x73,
+            0x74, 0x64, 0x4F, 0x4B, 0x21, 0x3C, 0x2F, 0x70, 0x3E};
+        static const uint8_t kZstdUnknown[] = {
+            0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x58, 0xB1, 0x00, 0x00, 0x08, 0x00,
+            0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x3C, 0x70, 0x3E, 0x5A, 0x73,
+            0x74, 0x64, 0x4F, 0x4B, 0x21, 0x3C, 0x2F, 0x70, 0x3E};
+
+        std::vector<uint8_t> zz(80, 0);
+        const size_t mlPos = zz.size();
+        const char htmlMime[] = "text/html";
+        zz.insert(zz.end(), htmlMime, htmlMime + sizeof(htmlMime));
+        zz.push_back('\0');
+
+        const size_t ppPos = zz.size();
+        zz.resize(zz.size() + 2 * 8, 0);
+        const size_t tpPos = zz.size();
+        zz.resize(zz.size() + 2 * 4, 0);
+        const size_t cpPos = zz.size();
+        zz.resize(zz.size() + 2 * 8, 0);
+
+        const size_t d0 = appendDirent(zz, "Known", "Known", 0, 0);
+        const size_t d1 = appendDirent(zz, "Stream", "Stream", 1, 0);
+        put64(zz, ppPos + 0, d0);
+        put64(zz, ppPos + 8, d1);
+        put32(zz, tpPos + 0, 0);
+        put32(zz, tpPos + 4, 1);
+
+        const size_t c0 = zz.size();
+        zz.push_back(5); // zstd
+        zz.insert(zz.end(), kZstdKnown, kZstdKnown + sizeof(kZstdKnown));
+        const size_t c1 = zz.size();
+        zz.push_back(5); // zstd (streaming frame, no FCS)
+        zz.insert(zz.end(), kZstdUnknown, kZstdUnknown + sizeof(kZstdUnknown));
+        const size_t ckPos = zz.size();
+        zz.resize(zz.size() + 16, 0);
+
+        put64(zz, cpPos + 0, c0);
+        put64(zz, cpPos + 8, c1);
+        put32(zz, 0, 0x044D495Au);
+        put16(zz, 4, 6);
+        put16(zz, 6, 1);
+        put32(zz, 24, 2);
+        put32(zz, 28, 2);
+        put64(zz, 32, ppPos);
+        put64(zz, 40, tpPos);
+        put64(zz, 48, cpPos);
+        put64(zz, 56, mlPos);
+        put32(zz, 64, 0);
+        put64(zz, 72, ckPos);
+
+        if (!writeFile(zimPath, zz)) {
+            printf("FAIL: cannot write zstd test ZIM\n");
+            return 14;
+        }
+        ZimArchive za;
+        if (!za.open(zimPath, err, sizeof(err))) {
+            printf("FAIL: zstd ZIM open: %s\n", err);
+            return 15;
+        }
+        for (uint32_t i = 0; i < 2; ++i) {
+            ZimEntry ze;
+            uint8_t *buf = nullptr;
+            size_t len = 0;
+            if (!za.direntAt(i, ze) || !za.readBlobPsram(ze, &buf, &len, 4096, err, sizeof(err))) {
+                printf("FAIL: zstd cluster %u: %s\n", i, err);
+                return 16;
+            }
+            const bool ok = (len == 14 && memcmp(buf, "<p>ZstdOK!</p>", 14) == 0);
+            psramPreferFree(buf);
+            if (!ok) {
+                printf("FAIL: zstd cluster %u wrong content\n", i);
+                return 17;
+            }
+        }
     }
 
     printf("PASS: ZIM header, dirents, titles, cluster and blob offsets\n");

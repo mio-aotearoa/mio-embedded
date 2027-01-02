@@ -56,12 +56,21 @@ inline void *psramPreferCalloc(size_t count, size_t size)
 inline void *psramPreferRealloc(void *p, size_t n)
 {
     if (!p) return psramPreferAlloc(n);
+    if (n == 0)
+    {
+        heap_caps_free(p);
+        return nullptr;
+    }
+#if defined(ESP_PLATFORM) || defined(ARDUINO_ARCH_ESP32)
     void *q = psramPreferAlloc(n);
     if (!q) return nullptr;
     const size_t old = heap_caps_get_allocated_size(p);
     memcpy(q, p, old < n ? old : n);
     heap_caps_free(p);
     return q;
+#else
+    return realloc(p, n);
+#endif
 }
 
 inline void psramPreferFree(void *p) { heap_caps_free(p); }

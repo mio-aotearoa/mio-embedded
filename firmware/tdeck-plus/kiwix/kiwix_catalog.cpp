@@ -3,6 +3,7 @@
 
 #include "http_fetch.h"
 #include "net_diag.h"
+#include "psram_alloc.h"
 #include "task_spawn.h"
 
 #include <Arduino.h>
@@ -19,32 +20,153 @@
 
 namespace
 {
-// Official download.kiwix.org/zim/ now 301s the root index to hub.kiwix.org
-// (WordPress), so Apache-style folder browsing there is gone. These mirrors
-// still serve the classic directory listing the parser expects. One can refuse
-// this board's connection while another answers, so they are tried in order and
-// the download of a listed file uses the mirror that listed it.
 struct Mirror
 {
     const char* base;
     const char* host;
 };
 constexpr Mirror kMirrors[] = {
-    // mirrors.dotsrc.org answers this board. ftp.fau.de is last: it refuses the
-    // connection here (HTTP -1) every time, so it only wastes a try up front.
     {"https://mirrors.dotsrc.org/kiwix/zim/", "mirrors.dotsrc.org"},
     {"https://ftp.nluug.nl/pub/kiwix/zim/", "ftp.nluug.nl"},
     {"https://ftp.fau.de/kiwix/zim/", "ftp.fau.de"},
 };
 constexpr size_t kMirrorCount = sizeof kMirrors / sizeof kMirrors[0];
 constexpr const char* kBase = kMirrors[0].base;
-char s_base[128] = {};  // the mirror that served the listing that is up now
-constexpr size_t kMaxListing = 64 * 1024;  // the biggest folder index is far below this
-constexpr size_t kMaxItems = 80;
+char s_base[128] = {};
+constexpr size_t kMaxItems = 2500;
+constexpr size_t kMaxStreamBytes = 1024 * 1024;  // wikipedia/ is ~600 KB
 
-// GET `url` into `body` via shared HttpFetch (manual redirects + TLS-in-PSRAM).
-bool readPageOnce(const char* url, std::string& body, char* err, size_t errLen)
+const char* findCi(const char* hay, size_t hayLen, const char* needle)
 {
+    const size_t n = strlen(needle);
+    if (n == 0 || hayLen < n) return nullptr;
+    for (size_t i = 0; i + n <= hayLen; ++i)
+    {
+        size_t k = 0;
+        while (k < n && tolower((unsigned char)hay[i + k]) == needle[k]) ++k;
+        if (k == n) return hay + i;
+    }
+    return nullptr;
+}
+
+bool parseSizeToken(const char* text, size_t len, char* sizeOut, size_t sizeCap, uint64_t& bytes)
+{
+    while (len > 0 && isspace((unsigned char)*text)) { ++text; --len; }
+    while (len > 0 && isspace((unsigned char)text[len - 1])) --len;
+    if (len == 0 || len >= sizeCap || !isdigit((unsigned char)text[0])) return false;
+
+    // Parse leading number and optional unit ("2.0 MiB", "53.6M", "1024K", "48M").
+    char buf[32];
+    if (len >= sizeof buf) return false;
+    memcpy(buf, text, len);
+    buf[len] = 0;
+
+    char* endNum = nullptr;
+    const double val = strtod(buf, &endNum);
+    if (endNum == buf || val < 0) return false;
+    const char* unit = endNum;
+    while (*unit && isspace((unsigned char)*unit)) ++unit;
+
+    double scale = 1.0;
+    if (*unit == '\0' || strcasecmp(unit, "B") == 0) scale = 1.0;
+    else if (strcasecmp(unit, "K") == 0 || strcasecmp(unit, "KB") == 0 || strcasecmp(unit, "KiB") == 0)
+        scale = 1024.0;
+    else if (strcasecmp(unit, "M") == 0 || strcasecmp(unit, "MB") == 0 || strcasecmp(unit, "MiB") == 0)
+        scale = 1024.0 * 1024.0;
+    else if (strcasecmp(unit, "G") == 0 || strcasecmp(unit, "GB") == 0 || strcasecmp(unit, "GiB") == 0)
+        scale = 1024.0 * 1024.0 * 1024.0;
+    else if (strcasecmp(unit, "T") == 0 || strcasecmp(unit, "TB") == 0 || strcasecmp(unit, "TiB") == 0)
+        scale = 1024.0 * 1024.0 * 1024.0 * 1024.0;
+    else
+        return false;
+
+    snprintf(sizeOut, sizeCap, "%s", buf);
+    bytes = (uint64_t)(val * scale);
+    return true;
+}
+
+// Parse one line from either an HTML table index (mirrors.dotsrc.org /
+// ftp.nluug.nl: <td class="size">2.0 MiB</td>) or an Apache <pre> listing
+// (ftp.fau.de: "... 2024-07-15 21:35 2.0M").
+void parseLine(const char* line, size_t lineLen, KiwixCatalogItem* out, size_t& count)
+{
+    if (count >= kMaxItems) return;
+
+    const char* p = line;
+    const char* end = line + lineLen;
+    while (p < end && count < kMaxItems)
+    {
+        const char* href = findCi(p, (size_t)(end - p), "href=");
+        if (!href) break;
+        const char* v = href + 5;
+        if (v >= end) break;
+        const char q = (*v == '"' || *v == '\'') ? *v++ : 0;
+        const char* vEnd = v;
+        while (vEnd < end && (q ? *vEnd != q : (!isspace((unsigned char)*vEnd) && *vEnd != '>')))
+            ++vEnd;
+        p = (vEnd < end) ? vEnd + 1 : end;
+
+        const size_t hlen = (size_t)(vEnd - v);
+        if (hlen == 0 || hlen > 200) continue;
+        if (v[0] == '?' || v[0] == '/' || v[0] == '#') continue;
+        if ((hlen == 2 && memcmp(v, "./", 2) == 0) || (hlen == 3 && memcmp(v, "../", 3) == 0))
+            continue;
+        if (findCi(v, hlen, "://") != nullptr) continue;
+
+        const bool dir = v[hlen - 1] == '/';
+        const size_t nlen = dir ? hlen - 1 : hlen;
+        if (nlen == 0 || nlen >= sizeof(out[0].name)) continue;
+        if (memchr(v, '/', nlen) != nullptr) continue;
+
+        if (!dir)
+        {
+            if (nlen < 5 || strncasecmp(v + nlen - 4, ".zim", 4) != 0) continue;
+        }
+
+        KiwixCatalogItem& item = out[count];
+        memset(&item, 0, sizeof item);
+        memcpy(item.name, v, nlen);
+        item.name[nlen] = 0;
+        item.isDir = dir;
+
+        if (!dir)
+        {
+            // Table format (dotsrc / nluug): <td class="size">53.6 MiB</td>
+            const char* tail = p;
+            const size_t tailLen = (size_t)(end - tail);
+            const char* szTd = findCi(tail, tailLen, "class=\"size\"");
+            if (szTd)
+            {
+                const char* gt = (const char*)memchr(szTd, '>', (size_t)(end - szTd));
+                const char* lt = gt ? (const char*)memchr(gt + 1, '<', (size_t)(end - (gt + 1))) : nullptr;
+                if (gt && lt && lt > gt + 1)
+                {
+                    parseSizeToken(gt + 1, (size_t)(lt - (gt + 1)), item.size, sizeof item.size,
+                                   item.bytes);
+                }
+            }
+            else
+            {
+                // Apache <pre> format (ftp.fau.de): trailing whitespace token
+                const char* t2 = end;
+                while (t2 > tail && isspace((unsigned char)*(t2 - 1))) --t2;
+                const char* t1 = t2;
+                while (t1 > tail && !isspace((unsigned char)*(t1 - 1))) --t1;
+                if (t2 > t1)
+                {
+                    parseSizeToken(t1, (size_t)(t2 - t1), item.size, sizeof item.size, item.bytes);
+                }
+            }
+        }
+        ++count;
+    }
+}
+
+// Stream GET `url` line-by-line into PSRAM item array `out` (zero big HTML buffer).
+bool streamListingOnce(const char* url, KiwixCatalogItem* out, size_t& count, char* err,
+                       size_t errLen)
+{
+    count = 0;
     char current[1536];
     snprintf(current, sizeof current, "%s", url);
     HttpFetch fetch;
@@ -55,9 +177,13 @@ bool readPageOnce(const char* url, std::string& body, char* err, size_t errLen)
     }
 
     WiFiClient* stream = fetch.stream();
-    body.clear();
+    char line[1024];
+    size_t lineLen = 0;
+    size_t totalRead = 0;
     uint32_t last = millis();
-    while (body.size() < kMaxListing)
+    char chunk[512];
+
+    while (totalRead < kMaxStreamBytes)
     {
         const size_t avail = stream ? (size_t)stream->available() : 0;
         if (!avail)
@@ -67,128 +193,73 @@ bool readPageOnce(const char* url, std::string& body, char* err, size_t errLen)
             continue;
         }
         last = millis();
-        char buf[512];
-        const size_t want = avail > sizeof buf ? sizeof buf : avail;
-        const int got = stream->readBytes(buf, want);
+        const size_t want = avail > sizeof chunk ? sizeof chunk : avail;
+        const int got = stream->readBytes(chunk, want);
         if (got <= 0) break;
-        body.append(buf, (size_t)got);
+        totalRead += (size_t)got;
+
+        for (int i = 0; i < got; ++i)
+        {
+            const char c = chunk[i];
+            if (c == '\n')
+            {
+                if (lineLen > 0)
+                {
+                    line[lineLen] = 0;
+                    parseLine(line, lineLen, out, count);
+                    lineLen = 0;
+                }
+            }
+            else if (c != '\r')
+            {
+                if (lineLen + 1 < sizeof line) line[lineLen++] = c;
+            }
+        }
+    }
+    if (lineLen > 0)
+    {
+        line[lineLen] = 0;
+        parseLine(line, lineLen, out, count);
     }
     fetch.close();
-    if (body.empty())
+
+    if (totalRead == 0)
     {
         snprintf(err, errLen, "the catalogue is empty");
         return false;
     }
+    std::sort(out, out + count, [](const KiwixCatalogItem& a, const KiwixCatalogItem& b) {
+        if (a.isDir != b.isDir) return a.isDir;
+        return strcasecmp(a.name, b.name) < 0;
+    });
     return true;
 }
 
-// One retry on top of readPageOnce. The page is opened right after Wi-Fi comes
-// up, when the first TLS handshake can lose its socket; a bare HTTPClient -1
-// then made the catalogue look broken when a second attempt succeeds.
-bool readPage(const char* url, std::string& body, char* err, size_t errLen)
+bool streamListing(const char* url, KiwixCatalogItem* out, size_t& count, char* err, size_t errLen)
 {
     for (int attempt = 0; attempt < 2; ++attempt)
     {
-        if (readPageOnce(url, body, err, errLen)) return true;
+        if (streamListingOnce(url, out, count, err, errLen)) return true;
         if (attempt == 0) delay(300);
     }
     return false;
 }
 
-// Pulls names (and, for files, the size the listing prints after the date) out
-// of an Apache-style index. Everything else in the page is ignored on purpose:
-// no HTML parser for a page this regular.
-void parseListing(const std::string& html, std::vector<KiwixCatalogItem>& out)
-{
-    size_t pos = 0;
-    while (out.size() < kMaxItems)
-    {
-        pos = html.find("href=\"", pos);
-        if (pos == std::string::npos) break;
-        pos += 6;
-        const size_t end = html.find('"', pos);
-        if (end == std::string::npos) break;
-        const std::string href = html.substr(pos, end - pos);
-        pos = end + 1;
-
-        if (href.empty() || href.size() > 200) continue;
-        if (href[0] == '?' || href[0] == '/' || href[0] == '#') continue;
-        if (href == "../" || href.compare(0, 2, "./") == 0) continue;
-
-        const bool dir = href.back() == '/';
-        const std::string name = dir ? href.substr(0, href.size() - 1) : href;
-        if (name.empty() || name.find('/') != std::string::npos) continue;
-        if (!dir)
-        {
-            std::string lower = name;
-            for (char& c : lower) c = (char)tolower((unsigned char)c);
-            if (lower.size() < 4 || lower.compare(lower.size() - 4, 4, ".zim") != 0) continue;
-        }
-
-        KiwixCatalogItem item{};
-        snprintf(item.name, sizeof item.name, "%s", name.c_str());
-        item.isDir = dir;
-
-        // The listing line ends with the size ("... 2024-07-15 21:35 2.0M").
-        const size_t lineEnd = html.find('\n', end);
-        std::string tail = html.substr(end, lineEnd == std::string::npos ? 80 : lineEnd - end);
-        const size_t tag = tail.find('>');
-        if (tag != std::string::npos) tail.erase(0, tag + 1);
-        size_t t2 = tail.size();
-        while (t2 > 0 && isspace((unsigned char)tail[t2 - 1])) --t2;
-        size_t t1 = t2;
-        while (t1 > 0 && !isspace((unsigned char)tail[t1 - 1])) --t1;
-        const std::string size = tail.substr(t1, t2 - t1);
-
-        bool numeric = !size.empty() && isdigit((unsigned char)size[0]);
-        for (char c : size)
-        {
-            if (!isdigit((unsigned char)c) && c != '.' && c != 'K' && c != 'M' && c != 'G' &&
-                c != 'T' && c != 'B' && c != 'k' && c != 'm' && c != 'g')
-            {
-                numeric = false;
-            }
-        }
-        if (numeric && !dir)
-        {
-            snprintf(item.size, sizeof item.size, "%s", size.c_str());
-            double scale = 1.0;
-            switch (toupper((unsigned char)size.back()))
-            {
-                case 'K': scale = 1024.0; break;
-                case 'M': scale = 1024.0 * 1024.0; break;
-                case 'G': scale = 1024.0 * 1024.0 * 1024.0; break;
-                case 'T': scale = 1024.0 * 1024.0 * 1024.0 * 1024.0; break;
-                default: break;
-            }
-            item.bytes = (uint64_t)(atof(size.c_str()) * scale);
-        }
-        out.push_back(item);
-    }
-
-    std::sort(out.begin(), out.end(), [](const KiwixCatalogItem& a, const KiwixCatalogItem& b) {
-        if (a.isDir != b.isDir) return a.isDir;   // folders first
-        return strcasecmp(a.name, b.name) < 0;
-    });
-}
-}  // namespace
-
-namespace
-{
-std::vector<KiwixCatalogItem> s_items;
-KiwixCatalogState s_state;
+KiwixCatalogItem* s_items = nullptr;
+size_t s_itemCount = 0;
+KiwixCatalogState s_state = {};
 char s_dir[192];
 char s_pending[192];
 volatile bool s_have_pending = false;
 TaskHandle_t s_task = nullptr;
 StaticTaskMem s_mem{};
 
-void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err, size_t errLen,
+void fetchOne(const char* leaf, KiwixCatalogItem* items, size_t& count, char* err, size_t errLen,
               bool& ok)
 {
     ok = false;
     err[0] = '\0';
-    items.clear();
+    count = 0;
     if (WiFi.status() != WL_CONNECTED)
     {
         snprintf(err, errLen, "Connect to Wi-Fi first");
@@ -201,18 +272,15 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
     for (size_t m = 0; m < kMirrorCount; ++m)
     {
         snprintf(s_state.trying, sizeof s_state.trying, "%s", kMirrors[m].host);
-        // The first mirror gets the extra try: it is the one whose TLS handshake
-        // can lose the socket right after Wi-Fi comes up.
         const bool quick = m > 0;
         Serial.printf("[kiwix] listing %s (free_int=%u max=%u)\n", kMirrors[m].host,
                       (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
         if (*leaf) snprintf(url, sizeof url, "%s%s/", kMirrors[m].base, leaf);
         else       snprintf(url, sizeof url, "%s", kMirrors[m].base);
 
-        std::string html;
         char e[96] = {};
-        const bool got = quick ? readPageOnce(url, html, e, sizeof e)
-                               : readPage(url, html, e, sizeof e);
+        const bool got = quick ? streamListingOnce(url, items, count, e, sizeof e)
+                               : streamListing(url, items, count, e, sizeof e);
         if (!got)
         {
             snprintf(why, sizeof why, "%s", e[0] ? e : "no answer");
@@ -225,8 +293,7 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
             continue;
         }
 
-        parseListing(html, items);
-        if (items.empty())
+        if (count == 0)
         {
             snprintf(why, sizeof why, "no archives in this folder");
             continue;
@@ -239,17 +306,14 @@ void fetchOne(const char* leaf, std::vector<KiwixCatalogItem>& items, char* err,
     }
 
     s_state.trying[0] = 0;
-    // Every mirror failed. Probe the network one step at a time so the message
-    // says which step broke (name lookup or TCP), not just "connection refused".
     if (!why[0]) snprintf(why, sizeof why, "no answer");
     char diag[96] = {};
-    if (!netDiag(kMirrors[kMirrorCount - 1].host, 443, diag, sizeof diag)) snprintf(err, errLen, "%s", diag);
-    else snprintf(err, errLen, "%s: %s", kMirrors[kMirrorCount - 1].host, why);
+    if (!netDiag(kMirrors[kMirrorCount - 1].host, 443, diag, sizeof diag))
+        snprintf(err, errLen, "%s", diag);
+    else
+        snprintf(err, errLen, "%s: %s", kMirrors[kMirrorCount - 1].host, why);
 }
 
-// Long-lived worker. Stack is reserved with xTaskCreateStatic (see
-// kiwixCatalogWarmup): a plain xTaskCreate(16 KB) fails once LVGL has
-// fragmented internal heap ("out of memory for catalogue task").
 void catalogTask(void*)
 {
     httpTlsUsePsram();
@@ -262,23 +326,43 @@ void catalogTask(void*)
             char leaf[192];
             snprintf(leaf, sizeof leaf, "%s", s_dir);
 
-            std::vector<KiwixCatalogItem> items;
+            KiwixCatalogItem* scratch =
+                (KiwixCatalogItem*)psramPreferAlloc(kMaxItems * sizeof(KiwixCatalogItem));
+            size_t count = 0;
             char err[96] = {};
             bool ok = false;
-            fetchOne(leaf, items, err, sizeof err, ok);
+            if (!scratch)
+            {
+                snprintf(err, sizeof err, "out of memory for catalogue");
+            }
+            else
+            {
+                fetchOne(leaf, scratch, count, err, sizeof err, ok);
+            }
 
-            // Folder tap while this hop was in flight: drop the stale result.
             if (s_have_pending)
             {
+                psramPreferFree(scratch);
                 snprintf(s_dir, sizeof s_dir, "%s", s_pending);
                 s_have_pending = false;
                 continue;
             }
 
-            if (ok) s_items.swap(items);
-            else    s_items.clear();
+            psramPreferFree(s_items);
+            if (ok)
+            {
+                s_items = scratch;
+                s_itemCount = count;
+            }
+            else
+            {
+                psramPreferFree(scratch);
+                s_items = nullptr;
+                s_itemCount = 0;
+            }
             snprintf(s_state.err, sizeof s_state.err, "%s", ok ? "" : err);
-            s_state.items = &s_items;
+            s_state.items = s_items;
+            s_state.itemCount = s_itemCount;
             s_state.ok = ok;
             s_state.running = false;
             s_state.done = true;
@@ -301,6 +385,11 @@ void kiwixCatalogRelease(void)
 {
     if (s_state.running) return;
     staticTaskRelease(&s_task, &s_mem);
+    psramPreferFree(s_items);
+    s_items = nullptr;
+    s_itemCount = 0;
+    s_state.items = nullptr;
+    s_state.itemCount = 0;
 }
 
 bool kiwixCatalogStart(const char* dir)
@@ -308,7 +397,6 @@ bool kiwixCatalogStart(const char* dir)
     const char* leaf = dir ? dir : "";
     if (strlen(leaf) >= sizeof s_dir) return false;
 
-    // Supersede an in-flight listing instead of failing the UI.
     if (s_state.running)
     {
         snprintf(s_pending, sizeof s_pending, "%s", leaf);
@@ -339,8 +427,6 @@ bool kiwixCatalogStart(const char* dir)
 
 const KiwixCatalogState& kiwixCatalogState(void) { return s_state; }
 
-// The mirror base that served the listing on screen, so its files download from
-// the same host (a path on one mirror need not exist on another).
 const char* kiwixCatalogMirror(void) { return s_base[0] ? s_base : kBase; }
 
 void kiwixCatalogClearDone(void)

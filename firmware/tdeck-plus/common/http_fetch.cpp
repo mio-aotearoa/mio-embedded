@@ -21,6 +21,7 @@ void httpTlsUsePsram(void)
 bool httpResolveRedirect(const char *baseUrl, const char *loc, char *out, size_t outCap)
 {
     if (!baseUrl || !loc || !out || outCap == 0) return false;
+    while (*loc == ' ' || *loc == '\t') ++loc;
     if (!loc[0]) return false;
     if (strncmp(loc, "http://", 7) == 0 || strncmp(loc, "https://", 8) == 0)
     {
@@ -29,10 +30,37 @@ bool httpResolveRedirect(const char *baseUrl, const char *loc, char *out, size_t
         return true;
     }
     const char *scheme = strstr(baseUrl, "://");
-    const char *slash = scheme ? strchr(scheme + 3, '/') : nullptr;
-    const size_t base = slash ? (size_t)(slash - baseUrl) : strlen(baseUrl);
-    if (base + strlen(loc) >= outCap) return false;
-    snprintf(out, outCap, "%.*s%s", (int)base, baseUrl, loc);
+    if (!scheme) return false;
+    // Protocol-relative redirect ("//cdn.example.com/path") keeps the scheme.
+    if (loc[0] == '/' && loc[1] == '/')
+    {
+        const size_t schemeLen = (size_t)(scheme - baseUrl) + 1;  // includes ':'
+        if (schemeLen + strlen(loc) >= outCap) return false;
+        snprintf(out, outCap, "%.*s%s", (int)schemeLen, baseUrl, loc);
+        return true;
+    }
+    const char *pathStart = strchr(scheme + 3, '/');
+    const size_t originLen = pathStart ? (size_t)(pathStart - baseUrl) : strlen(baseUrl);
+    if (loc[0] == '/')
+    {
+        if (originLen + strlen(loc) >= outCap) return false;
+        snprintf(out, outCap, "%.*s%s", (int)originLen, baseUrl, loc);
+        return true;
+    }
+    // Relative path against the directory of baseUrl (strip query/fragment first).
+    if (!pathStart)
+    {
+        if (originLen + 1 + strlen(loc) >= outCap) return false;
+        snprintf(out, outCap, "%.*s/%s", (int)originLen, baseUrl, loc);
+        return true;
+    }
+    const char *end = pathStart;
+    while (*end && *end != '?' && *end != '#') ++end;
+    const char *lastSlash = end;
+    while (lastSlash > pathStart && *(lastSlash - 1) != '/') --lastSlash;
+    const size_t dirLen = (size_t)(lastSlash - baseUrl);
+    if (dirLen + strlen(loc) >= outCap) return false;
+    snprintf(out, outCap, "%.*s%s", (int)dirLen, baseUrl, loc);
     return true;
 }
 
@@ -111,6 +139,11 @@ bool HttpFetch::openGet(const char *url, char *urlBuf, size_t urlCap, char *err,
             return false;
         }
 
+        // Collect Content-Length explicitly: HTTPClient::header() returns empty
+        // unless the key was requested before GET(). Needed for >2 GB ZIM files
+        // where getSize() (32-bit int) saturates.
+        static const char *kHeaders[] = {"Content-Length"};
+        http_.collectHeaders(kHeaders, 1);
         http_.addHeader("Accept-Encoding", "identity");
         code_ = http_.GET();
         if (code_ == 301 || code_ == 302 || code_ == 303 || code_ == 307 || code_ == 308)

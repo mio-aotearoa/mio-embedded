@@ -282,7 +282,7 @@
                   -c "$f" -o "build/obj/$(basename "$f" .c).o"
               done
               $CXX -std=gnu++17 -O1 -Wall -Wextra \
-                -I firmware/tdeck-plus/kiwix -I ${zstd}/lib \
+                -I firmware/tdeck-plus/kiwix -I firmware/tdeck-plus/common -I ${zstd}/lib \
                 firmware/tdeck-plus/test/host/test_zim_archive.cpp \
                 firmware/tdeck-plus/kiwix/zim_reader.cpp \
                 build/obj/*.o -o build/test_zim_archive

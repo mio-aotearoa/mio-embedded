@@ -114,46 +114,85 @@ static bool showArticleImage(ZimArchive& ar, const std::string& src, const ZimEn
     path = src.substr(0, cut);
     while (path.compare(0, 3, "../") == 0) path.erase(0, 3);
     if (path.compare(0, 2, "./") == 0) path.erase(0, 2);
-    if (!(path.size() > 2 && path[1] == '/'))
-    {
-        std::string base(1, article.ns);
-        base += '/'; base += article.path;
-        const size_t slash = base.rfind('/');
-        base.resize(slash == std::string::npos ? 2 : slash + 1);
-        path = base + path;
-    }
     if (path.size() < 4) return false;
     std::string lower = path;
     for (char& c : lower) c = (char)tolower((unsigned char)c);
     if (lower.size() < 5 || (lower.rfind(".jpg") != lower.size() - 4 &&
                              lower.rfind(".jpeg") != lower.size() - 5)) return false;
 
+    // Resolve ZIM v5 ("I/foo.jpg") and ZIM v6 ("C/I/foo.jpg" or relative to article).
     ZimEntry img;
-    if (!ar.findByPath(path.c_str(), img) || !ar.resolve(img, img)) return false;
-    std::vector<uint8_t> jpeg;
+    bool found = false;
+    if (path.size() > 2 && path[1] == '/')
+    {
+        found = ar.findByPath(path.c_str(), img);
+    }
+    if (!found)
+    {
+        std::string nsPath(1, article.ns);
+        nsPath += '/';
+        nsPath += path;
+        found = ar.findByPath(nsPath.c_str(), img);
+    }
+    if (!found)
+    {
+        std::string base(1, article.ns);
+        base += '/';
+        base += article.path;
+        const size_t slash = base.rfind('/');
+        base.resize(slash == std::string::npos ? 2 : slash + 1);
+        base += path;
+        found = ar.findByPath(base.c_str(), img);
+    }
+    if (!found || !ar.resolve(img, img)) return false;
+
+    uint8_t* jpeg = nullptr;
+    size_t jpegLen = 0;
     char err[96];
-    if (!ar.readBlob(img, jpeg, err, sizeof err) || jpeg.size() < 4 ||
-        jpeg[0] != 0xFF || jpeg[1] != 0xD8) return false;
+    if (!ar.readBlobPsram(img, &jpeg, &jpegLen, 512 * 1024, err, sizeof err) || jpegLen < 4 ||
+        jpeg[0] != 0xFF || jpeg[1] != 0xD8)
+    {
+        psramPreferFree(jpeg);
+        return false;
+    }
 
     static uint8_t* pool = nullptr;
     if (!pool) pool = (uint8_t*)psramPreferAlloc(4096);
-    if (!pool) return false;
-    JpgIo io{jpeg.data(), jpeg.size(), 0, nullptr, 0, 0};
+    if (!pool)
+    {
+        psramPreferFree(jpeg);
+        return false;
+    }
+    JpgIo io{jpeg, jpegLen, 0, nullptr, 0, 0};
     JDEC jd;
-    if (jd_prepare(&jd, jpgIn, pool, 4096, &io) != JDR_OK) return false;
+    if (jd_prepare(&jd, jpgIn, pool, 4096, &io) != JDR_OK)
+    {
+        psramPreferFree(jpeg);
+        return false;
+    }
     int scale = 0;
     const int maxDim = 300;
     while (scale < 3 && (((int)jd.width >> scale) > maxDim || ((int)jd.height >> scale) > maxDim)) ++scale;
     const int ow = (int)jd.width >> scale, oh = (int)jd.height >> scale;
-    if (ow <= 0 || oh <= 0 || ow > maxDim || oh > maxDim) return false;
+    if (ow <= 0 || oh <= 0 || ow > maxDim || oh > maxDim)
+    {
+        psramPreferFree(jpeg);
+        return false;
+    }
     s_imgBuf = (uint8_t*)psramPreferAlloc((size_t)ow * oh * 2);
-    if (!s_imgBuf) return false;
+    if (!s_imgBuf)
+    {
+        psramPreferFree(jpeg);
+        return false;
+    }
     io.out = (uint16_t*)s_imgBuf; io.ow = ow; io.oh = oh;
     if (jd_decomp(&jd, jpgOut, (uint8_t)scale) != JDR_OK)
     {
+        psramPreferFree(jpeg);
         psramPreferFree(s_imgBuf); s_imgBuf = nullptr;
         return false;
     }
+    psramPreferFree(jpeg);
 
     memset(&s_imgDsc, 0, sizeof s_imgDsc);
     s_imgDsc.header.cf = LV_IMG_CF_TRUE_COLOR;
@@ -179,20 +218,42 @@ static bool showArticleImage(ZimArchive& ar, const std::string& src, const ZimEn
     return true;
 }
 
-static bool firstImageSrc(const std::vector<uint8_t>& html, std::string& out)
+static const uint8_t* findMemCi(const uint8_t* hay, size_t hayLen, const char* needle)
 {
-    const std::string text(html.begin(), html.end());
-    size_t pos = 0;
-    while ((pos = text.find("<img", pos)) != std::string::npos)
+    const size_t n = strlen(needle);
+    if (n == 0 || hayLen < n) return nullptr;
+    for (size_t i = 0; i + n <= hayLen; ++i)
     {
-        size_t src = text.find("src", pos);
-        size_t end = text.find('>', pos);
-        if (src == std::string::npos || (end != std::string::npos && src > end)) { pos += 4; continue; }
-        size_t q = text.find_first_of("\"'", src);
-        if (q == std::string::npos) { pos += 4; continue; }
-        size_t qe = text.find(text[q], q + 1);
-        if (qe == std::string::npos) { pos += 4; continue; }
-        out = text.substr(q + 1, qe - q - 1);
+        size_t k = 0;
+        while (k < n && tolower(hay[i + k]) == (unsigned char)needle[k]) ++k;
+        if (k == n) return hay + i;
+    }
+    return nullptr;
+}
+
+// Scan directly over the PSRAM HTML buffer (no 220 KB internal-RAM string copy).
+static bool firstImageSrc(const uint8_t* html, size_t len, std::string& out)
+{
+    size_t pos = 0;
+    while (pos < len)
+    {
+        const uint8_t* tag = findMemCi(html + pos, len - pos, "<img");
+        if (!tag) return false;
+        const size_t tagOff = (size_t)(tag - html);
+        const uint8_t* gt = (const uint8_t*)memchr(tag, '>', len - tagOff);
+        const size_t tagLen = gt ? (size_t)(gt - tag) : (len - tagOff);
+        const uint8_t* src = findMemCi(tag, tagLen, "src");
+        if (!src) { pos = tagOff + 4; continue; }
+        size_t p = (size_t)(src - html) + 3;
+        while (p < tagOff + tagLen && isspace(html[p])) ++p;
+        if (p >= tagOff + tagLen || html[p] != '=') { pos = tagOff + 4; continue; }
+        ++p;
+        while (p < tagOff + tagLen && isspace(html[p])) ++p;
+        if (p >= tagOff + tagLen || (html[p] != '"' && html[p] != '\'')) { pos = tagOff + 4; continue; }
+        const uint8_t q = html[p++];
+        const uint8_t* qe = (const uint8_t*)memchr(html + p, q, tagOff + tagLen - p);
+        if (!qe) { pos = tagOff + 4; continue; }
+        out.assign((const char*)(html + p), (size_t)(qe - (html + p)));
         return !out.empty();
     }
     return false;
@@ -233,35 +294,63 @@ bool isTextMime(const char* mime)
 }
 
 // ZIM articles link to other ZIM entries ("../A/Other"); the Reader resolves
-// hrefs against the card, so those links would dead-end. Converting anchors to
-// spans keeps the text and removes tap targets that cannot go anywhere yet.
-void stripAnchors(std::vector<uint8_t>& html)
+// hrefs against the card, so those links would dead-end. Stream anchor->span
+// conversion directly into the SD file (zero extra RAM buffer).
+bool writeStrippedHtml(File& out, const uint8_t* html, size_t len)
 {
-    std::string out;
-    out.reserve(html.size());
-    for (size_t i = 0; i < html.size();)
+    uint8_t buf[1024];
+    size_t n = 0;
+    auto flush = [&]() -> bool {
+        if (n == 0) return true;
+        const bool ok = out.write(buf, n) == n;
+        n = 0;
+        return ok;
+    };
+    auto emit = [&](const char* s, size_t k) -> bool {
+        if (n + k > sizeof buf && !flush()) return false;
+        memcpy(buf + n, s, k);
+        n += k;
+        return true;
+    };
+    for (size_t i = 0; i < len;)
     {
-        const char c = (char)html[i];
-        if (c == '<' && i + 2 < html.size() && (html[i + 1] == 'a' || html[i + 1] == 'A') &&
+        const uint8_t c = html[i];
+        if (c == '<' && i + 2 < len && (html[i + 1] == 'a' || html[i + 1] == 'A') &&
             (html[i + 2] == ' ' || html[i + 2] == '\t' || html[i + 2] == '>' ||
              html[i + 2] == '\r' || html[i + 2] == '\n'))
         {
-            out += "<span";
+            if (!emit("<span", 5)) return false;
             i += 2;
         }
-        else if (c == '<' && i + 3 < html.size() && html[i + 1] == '/' &&
+        else if (c == '<' && i + 3 < len && html[i + 1] == '/' &&
                  (html[i + 2] == 'a' || html[i + 2] == 'A') && html[i + 3] == '>')
         {
-            out += "</span>";
+            if (!emit("</span>", 7)) return false;
             i += 4;
         }
         else
         {
-            out += c;
+            if (n == sizeof buf && !flush()) return false;
+            buf[n++] = c;
             ++i;
         }
     }
-    html.assign(out.begin(), out.end());
+    return flush();
+}
+
+bool containsCi(const char* hay, const char* needle)
+{
+    if (!needle || !*needle) return true;
+    if (!hay) return false;
+    const size_t n = strlen(needle);
+    for (const char* p = hay; *p; ++p)
+    {
+        size_t k = 0;
+        while (k < n && p[k] && tolower((unsigned char)p[k]) == tolower((unsigned char)needle[k]))
+            ++k;
+        if (k == n) return true;
+    }
+    return false;
 }
 }  // namespace
 
@@ -293,7 +382,13 @@ void KiwixApp::dismiss(void)
     lv_async_call(destroyAsync, app);
 }
 
-KiwixApp::~KiwixApp() { archive_.close(); }
+KiwixApp::~KiwixApp()
+{
+    archive_.close();
+    psramPreferFree(catItems_);
+    catItems_ = nullptr;
+    catItemCount_ = 0;
+}
 
 bool KiwixApp::open(void)
 {
@@ -317,6 +412,7 @@ bool KiwixApp::open(void)
     lv_obj_set_size(search_, w - 8, 34);
     lv_obj_set_pos(search_, 4, bar + 2);
     lv_obj_add_event_cb(search_, searchCb, LV_EVENT_READY, nullptr);
+    lv_obj_add_event_cb(search_, searchCancelCb, LV_EVENT_CANCEL, nullptr);
     lv_obj_add_event_cb(search_, imeToggleCb, LV_EVENT_LONG_PRESSED, nullptr);
     lv_obj_add_event_cb(search_, fieldBindCb, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_flag(search_, LV_OBJ_FLAG_HIDDEN);
@@ -377,8 +473,13 @@ void KiwixApp::close(void)
     list_ = nullptr;
     status_ = nullptr;
     search_ = nullptr;
+    url_ = nullptr;
+    catMode_ = false;
     archive_.close();
     rowEntries_.clear();
+    psramPreferFree(catItems_);
+    catItems_ = nullptr;
+    catItemCount_ = 0;
     nArchives_ = 0;
     // Neither worker has anything to do once the page is gone; their stacks
     // go back to the shared heap for the next app.
@@ -410,21 +511,12 @@ void KiwixApp::notify(const char* msg, int ms)
     appToast(msg, ms);
 }
 
-void KiwixApp::showArchives(void)
+void KiwixApp::scanArchiveDir(const char* dirPath)
 {
-    appPageBindTextField(nullptr);   // the search field is hidden again
-    archive_.close();
-    rowEntries_.clear();
-    nArchives_ = 0;
-    lv_obj_clean(list_);
-    if (search_) lv_obj_add_flag(search_, LV_OBJ_FLAG_HIDDEN);
-    if (url_) lv_obj_add_flag(url_, LV_OBJ_FLAG_HIDDEN);
-    if (list_) lv_obj_clear_flag(list_, LV_OBJ_FLAG_HIDDEN);
-
-    File dir = SD.open("/");
-    if (!dir)
+    File dir = SD.open(dirPath);
+    if (!dir || !dir.isDirectory())
     {
-        setStatus(TR("No SD card"));
+        if (dir) dir.close();
         return;
     }
     File f;
@@ -433,21 +525,62 @@ void KiwixApp::showArchives(void)
         const char* path = f.path();
         if (!f.isDirectory() && path && endsWithZim(path))
         {
-            snprintf(archivePaths_[nArchives_], sizeof archivePaths_[0], "%s%s%s", kSdMount,
-                     path[0] == '/' ? "" : "/", path);
-            lv_obj_t* row = lv_list_add_btn(list_, nullptr, path);
-            if (row) lv_obj_add_event_cb(row, archiveCb, LV_EVENT_CLICKED, (void*)(uintptr_t)(nArchives_ + 1));
-            ++nArchives_;
+            char full[192];
+            snprintf(full, sizeof full, "%s%s%s", kSdMount, path[0] == '/' ? "" : "/", path);
+            bool dup = false;
+            for (size_t i = 0; i < nArchives_; ++i)
+            {
+                if (strcmp(archivePaths_[i], full) == 0) { dup = true; break; }
+            }
+            if (!dup)
+            {
+                snprintf(archivePaths_[nArchives_], sizeof archivePaths_[0], "%s", full);
+                const char* label = strrchr(path, '/');
+                label = (label && label[1]) ? label + 1 : path;
+                lv_obj_t* row = lv_list_add_btn(list_, LV_SYMBOL_FILE, label);
+                if (row)
+                {
+                    lv_obj_add_event_cb(row, archiveCb, LV_EVENT_CLICKED,
+                                        (void*)(uintptr_t)(nArchives_ + 1));
+                }
+                ++nArchives_;
+            }
         }
         f.close();
     }
     dir.close();
+}
+
+void KiwixApp::showArchives(void)
+{
+    appPageBindTextField(nullptr);   // the search field is hidden again
+    catMode_ = false;
+    archive_.close();
+    rowEntries_.clear();
+    nArchives_ = 0;
+    lv_obj_clean(list_);
+    if (search_) lv_obj_add_flag(search_, LV_OBJ_FLAG_HIDDEN);
+    if (url_) lv_obj_add_flag(url_, LV_OBJ_FLAG_HIDDEN);
+    if (list_) lv_obj_clear_flag(list_, LV_OBJ_FLAG_HIDDEN);
+
+    File rootDir = SD.open("/");
+    if (!rootDir)
+    {
+        setStatus(TR("No SD card"));
+        return;
+    }
+    rootDir.close();
+
+    // Scan /kiwix (where Kiwix saves downloads), /zim, and / (root).
+    scanArchiveDir(kDownloadDir);
+    scanArchiveDir("/zim");
+    scanArchiveDir("/");
 
     // Browse what the mirror offers before asking for a URL.
-    lv_obj_t* cat = lv_list_add_btn(list_, nullptr, TR("Catalogue: browse Kiwix"));
+    lv_obj_t* cat = lv_list_add_btn(list_, LV_SYMBOL_LIST, TR("Catalogue: browse Kiwix"));
     if (cat) lv_obj_add_event_cb(cat, catalogueCb, LV_EVENT_CLICKED, nullptr);
 
-    lv_obj_t* dl = lv_list_add_btn(list_, nullptr, TR("Download .zim over Wi-Fi"));
+    lv_obj_t* dl = lv_list_add_btn(list_, LV_SYMBOL_DOWNLOAD, TR("Download .zim over Wi-Fi"));
     if (dl) lv_obj_add_event_cb(dl, downloadCb, LV_EVENT_CLICKED, nullptr);
 
     setStatus(nArchives_ ? TR("Pick an archive") : TR("No .zim archive on the card"));
@@ -456,13 +589,18 @@ void KiwixApp::showArchives(void)
 bool KiwixApp::openArchive(const char* path)
 {
     char err[96];
+    catMode_ = false;
     archive_.close();
     if (!archive_.open(path, err, sizeof err))
     {
         setStatus(err);
         return false;
     }
-    if (search_) lv_textarea_set_text(search_, "");
+    if (search_)
+    {
+        lv_textarea_set_placeholder_text(search_, TR("Search titles"));
+        lv_textarea_set_text(search_, "");
+    }
     showTitles("");
     appPageBindTextField(search_);      // hardware keys type into the search
     return true;
@@ -478,6 +616,9 @@ void KiwixApp::showTitles(const char* prefix)
     rowEntries_.clear();
     lv_obj_clean(list_);
     if (search_) lv_obj_clear_flag(search_, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t* back = lv_list_add_btn(list_, LV_SYMBOL_LEFT, TR("Archives"));
+    if (back) lv_obj_add_event_cb(back, backToArchivesCb, LV_EVENT_CLICKED, nullptr);
 
     if (!prefix || !*prefix)
     {
@@ -523,31 +664,33 @@ void KiwixApp::openArticle(const ZimEntry& entry)
         return;
     }
 
-    std::vector<uint8_t> html;
-    if (!archive_.readBlob(article, html, err, sizeof err))
+    uint8_t* html = nullptr;
+    size_t htmlLen = 0;
+    if (!archive_.readBlobPsram(article, &html, &htmlLen, kMaxArticleBytes, err, sizeof err))
     {
         setStatus(err);
         return;
     }
-    if (html.size() > kMaxArticleBytes)
-    {
-        setStatus(TR("Article too large"));
-        return;
-    }
     std::string imageSrc;
-    const bool hasImage = firstImageSrc(html, imageSrc);
-    stripAnchors(html);
+    const bool hasImage = firstImageSrc(html, htmlLen, imageSrc);
 
     SD.mkdir("/meshcomod");
     SD.mkdir(kWorkDir);
     File out = SD.open("/meshcomod/kiwix/article.htm", FILE_WRITE);
     if (!out)
     {
+        psramPreferFree(html);
         setStatus(TR("Cannot write to the card"));
         return;
     }
-    out.write(html.data(), html.size());
+    const bool wrote = writeStrippedHtml(out, html, htmlLen);
     out.close();
+    psramPreferFree(html);
+    if (!wrote)
+    {
+        setStatus(TR("Cannot write to the card"));
+        return;
+    }
 
     // Show the article's first image (if any) before the Reader takes over;
     // a tap continues to the article. No image: go straight to the Reader.
@@ -565,6 +708,11 @@ void KiwixApp::archiveCb(lv_event_t* e)
     s_active->openArchive(s_active->archivePaths_[idx - 1]);
 }
 
+void KiwixApp::backToArchivesCb(lv_event_t*)
+{
+    if (s_active) s_active->showArchives();
+}
+
 void KiwixApp::itemCb(lv_event_t* e)
 {
     if (!s_active) return;
@@ -578,7 +726,16 @@ void KiwixApp::searchCb(lv_event_t* e)
     (void)e;
     if (!s_active || !s_active->search_) return;
     const char* text = lv_textarea_get_text(s_active->search_);
-    s_active->showTitles(text ? text : "");
+    if (s_active->catMode_) s_active->renderCatalogRows(text ? text : "");
+    else                    s_active->showTitles(text ? text : "");
+}
+
+void KiwixApp::searchCancelCb(lv_event_t* e)
+{
+    (void)e;
+    if (!s_active) return;
+    appPageBindTextField(nullptr);
+    if (!s_active->catMode_) s_active->showArchives();
 }
 
 void KiwixApp::fieldBindCb(lv_event_t* e)
@@ -623,6 +780,7 @@ void catalogWrapRow(lv_obj_t* row)
 // list, and catalogTickCb fills the rows when the answer is in.
 void KiwixApp::showCatalogue(const char* dir)
 {
+    catMode_ = true;
     catDir_ = dir ? dir : "";
     if (search_) lv_obj_add_flag(search_, LV_OBJ_FLAG_HIDDEN);
     if (url_) lv_obj_add_flag(url_, LV_OBJ_FLAG_HIDDEN);
@@ -637,11 +795,59 @@ void KiwixApp::showCatalogue(const char* dir)
     }
 
     // Only wipe after the worker accepted the path (or queued it).
-    catItems_.clear();
+    psramPreferFree(catItems_);
+    catItems_ = nullptr;
+    catItemCount_ = 0;
     catRows_ = 0;
     if (list_) lv_obj_clean(list_);
     setStatus(TR("Loading the catalogue\xE2\x80\xA6"));
     if (!catTimer_) catTimer_ = lv_timer_create(catalogTickCb, 200, nullptr);
+}
+
+void KiwixApp::renderCatalogRows(const char* filter)
+{
+    if (!list_) return;
+    lv_obj_clean(list_);
+
+    lv_obj_t* up = lv_list_add_btn(list_, catDir_.empty() ? LV_SYMBOL_LEFT : LV_SYMBOL_UP,
+                                   catDir_.empty() ? TR("Archives") : "..");
+    if (up)
+    {
+        catalogWrapRow(up);
+        lv_obj_add_event_cb(up, catalogUpCb, LV_EVENT_CLICKED, nullptr);
+    }
+
+    size_t shown = 0;
+    size_t matched = 0;
+    for (size_t i = 0; i < catItemCount_; ++i)
+    {
+        const KiwixCatalogItem& it = catItems_[i];
+        if (filter && *filter && !containsCi(it.name, filter)) continue;
+        ++matched;
+        if (shown >= kMaxCatalogRows) continue;
+
+        char label[160];
+        if (it.isDir) snprintf(label, sizeof label, "%s", it.name);
+        else if (it.size[0]) snprintf(label, sizeof label, "%s  (%s)", it.name, it.size);
+        else snprintf(label, sizeof label, "%s", it.name);
+        lv_obj_t* row =
+            lv_list_add_btn(list_, it.isDir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_DOWNLOAD, label);
+        if (row)
+        {
+            catalogWrapRow(row);
+            lv_obj_add_event_cb(row, catalogItemCb, LV_EVENT_CLICKED, (void*)(uintptr_t)(i + 1));
+        }
+        ++shown;
+    }
+    catRows_ = shown;
+
+    char msg[64];
+    if (matched > shown)
+        snprintf(msg, sizeof msg, TR("Showing %u of %u — type to filter"), (unsigned)shown,
+                 (unsigned)matched);
+    else
+        snprintf(msg, sizeof msg, TR("%u entries"), (unsigned)matched);
+    setStatus(msg);
 }
 
 void KiwixApp::catalogTickCb(lv_timer_t* t)
@@ -666,7 +872,22 @@ void KiwixApp::catalogTickCb(lv_timer_t* t)
     const bool ok = st.ok;
     char err[96];
     snprintf(err, sizeof err, "%s", st.err);
-    const std::vector<KiwixCatalogItem>* items = st.items;
+    const KiwixCatalogItem* items = st.items;
+    const size_t count = st.itemCount;
+    if (ok && items && count > 0)
+    {
+        psramPreferFree(app->catItems_);
+        app->catItems_ = (KiwixCatalogItem*)psramPreferAlloc(count * sizeof(KiwixCatalogItem));
+        if (app->catItems_)
+        {
+            memcpy(app->catItems_, items, count * sizeof(KiwixCatalogItem));
+            app->catItemCount_ = count;
+        }
+        else
+        {
+            app->catItemCount_ = 0;
+        }
+    }
     kiwixCatalogClearDone();
 
     if (app->catTimer_)
@@ -687,36 +908,22 @@ void KiwixApp::catalogTickCb(lv_timer_t* t)
         return;
     }
 
-    if (items) app->catItems_ = *items;
-    app->catRows_ = app->catItems_.size();
-
-    if (!app->catDir_.empty())
+    if (app->search_)
     {
-        lv_obj_t* up = lv_list_add_btn(app->list_, LV_SYMBOL_UP, "..");
-        if (up)
+        if (app->catItemCount_ > 20)
         {
-            catalogWrapRow(up);
-            lv_obj_add_event_cb(up, catalogUpCb, LV_EVENT_CLICKED, nullptr);
+            lv_textarea_set_placeholder_text(app->search_, TR("Filter (e.g. en, mini)"));
+            lv_textarea_set_text(app->search_, "");
+            lv_obj_clear_flag(app->search_, LV_OBJ_FLAG_HIDDEN);
+            appPageBindTextField(app->search_);
+        }
+        else
+        {
+            lv_obj_add_flag(app->search_, LV_OBJ_FLAG_HIDDEN);
+            appPageBindTextField(nullptr);
         }
     }
-    for (size_t i = 0; i < app->catItems_.size(); ++i)
-    {
-        const KiwixCatalogItem& it = app->catItems_[i];
-        char label[140];
-        if (it.isDir) snprintf(label, sizeof label, "%s", it.name);
-        else if (it.size[0]) snprintf(label, sizeof label, "%s  (%s)", it.name, it.size);
-        else snprintf(label, sizeof label, "%s", it.name);
-        lv_obj_t* row = lv_list_add_btn(app->list_, it.isDir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_DOWNLOAD, label);
-        if (row)
-        {
-            // lv_list defaults to circular scroll on long names — wrap instead.
-            catalogWrapRow(row);
-            lv_obj_add_event_cb(row, catalogItemCb, LV_EVENT_CLICKED, (void*)(uintptr_t)(i + 1));
-        }
-    }
-    char msg[48];
-    snprintf(msg, sizeof msg, TR("%u entries"), (unsigned)app->catRows_);
-    app->setStatus(msg);
+    app->renderCatalogRows("");
 }
 
 void KiwixApp::showCatalogueAsync(void*)
@@ -761,9 +968,9 @@ void KiwixApp::catalogUpCb(lv_event_t* e)
 
 void KiwixApp::catalogItemCb(lv_event_t* e)
 {
-    if (!s_active) return;
+    if (!s_active || !s_active->catItems_) return;
     const size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
-    if (idx == 0 || idx > s_active->catItems_.size()) return;
+    if (idx == 0 || idx > s_active->catItemCount_) return;
     const KiwixCatalogItem& it = s_active->catItems_[idx - 1];
 
     if (it.isDir)
