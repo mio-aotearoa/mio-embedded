@@ -1,13 +1,15 @@
-// airdrop_bridge.h -- run one AirDrop receive window on an esp32-photoframe
-// device, then hand the received image to the caller.
+// airdrop_bridge.h -- AirDrop receiver integration for esp32-photoframe.
 //
-// Default (switch): exclusive boot-time receive window — ESP32Drop owns the
-// radio alone, as upstream documents.
+// CONFIG_AIRDROP_COEX=y (main firmware default):
+//   Always-on background service that runs AWDL/AirDrop concurrently with
+//   Wi-Fi STA whenever the 2.4 GHz router is on channel 6 (the 2.4 GHz AWDL
+//   social channel). Automatically attaches on ch6, receives unlimited photos
+//   without blocking HTTP or buttons, detaches cleanly if STA leaves ch6 or
+//   disconnects, and re-attaches automatically when STA returns to ch6.
 //
-// CONFIG_AIRDROP_COEX: ch6 2.4 GHz dual-protocol receive experiment. The router
-// must already be on channel 6 (the only 2.4 GHz AWDL channel). We keep the
-// photoframe STA/HTTP path up and attach AWDL via APSTA so the same radio can
-// receive ordinary Wi-Fi frames and AWDL/AirDrop frames on that channel.
+// CONFIG_AIRDROP_COEX=n (switch build):
+//   Exclusive boot-time receive window — hold wake/select at power-on to run
+//   ESP32Drop alone without Wi-Fi.
 #pragma once
 
 #include <stdbool.h>
@@ -20,17 +22,18 @@
 extern "C" {
 #endif
 
-// The name that appears in the sender's AirDrop share sheet.
+// Fallback AirDrop share-sheet name when no device name is provided.
 #ifndef AIRDROP_BRIDGE_NAME
 #define AIRDROP_BRIDGE_NAME "reTerminal"
 #endif
 
-// How long the AirDrop window stays open once started, in milliseconds.
+// Receive window length for the exclusive boot-time switch build.
 #ifndef AIRDROP_BRIDGE_WINDOW_MS
 #define AIRDROP_BRIDGE_WINDOW_MS (180 * 1000)
 #endif
 
-// Only 2.4 GHz AWDL channel; coex requires the STA's AP to be on this channel.
+// The 2.4 GHz AWDL social channel; concurrent Wi-Fi + AirDrop requires the
+// 2.4 GHz router to be configured on this channel.
 #ifndef AIRDROP_COEX_CHANNEL
 #define AIRDROP_COEX_CHANNEL 6
 #endif
@@ -42,8 +45,7 @@ extern "C" {
 #define AIRDROP_BRIDGE_MAX_RECEIVE_BYTES (4u * 1024u * 1024u)
 #endif
 
-// Boot-mode trigger: the button to hold at power-on. Defaults to the board's
-// wake/select button, pulled up, active low.
+// Boot-mode trigger for the exclusive switch build: hold at power-on.
 #ifndef AIRDROP_BRIDGE_TRIGGER_GPIO
 #include "board_hal.h"
 #define AIRDROP_BRIDGE_TRIGGER_GPIO BOARD_HAL_WAKEUP_KEY
@@ -52,22 +54,53 @@ extern "C" {
 #define AIRDROP_BRIDGE_TRIGGER_ACTIVE_LOW 1
 #endif
 
-// True when the device should enter the AirDrop boot window instead of normal
-// photoframe operation. Reads the trigger pin; safe before Wi-Fi is started.
+typedef void (*airdrop_bridge_file_cb_t)(const char *path, void *ctx);
+
+typedef struct {
+    bool coex_enabled;
+    bool service_running;
+    bool active;
+    bool awdl_locked;
+    bool rx_active;
+    uint8_t sta_channel;
+    uint8_t required_channel;
+    uint16_t peers;
+    uint32_t files_ok;
+    uint32_t rx_bytes;
+    char device_name[64];
+} airdrop_bridge_status_t;
+
+// True when the device should enter the exclusive AirDrop boot window instead
+// of normal photoframe operation. Reads the trigger pin; safe before Wi-Fi.
 bool airdrop_bridge_boot_requested(void);
 
-// Run the receive window. On ESP_OK `out_path` holds the received JPEG or PNG
-// (inside the photoframe storage mount) and the radio has been released, so the
-// caller may start Wi-Fi. Coex keeps the already-running ch6 station up so Wi-Fi
-// and AWDL can both receive during the window.
-// A failed teardown keeps is_active() true; reboot before reusing the radio.
-//
-// Blocking; call from app_main (or a task with >= 8 KB stack headroom).
+// Blocking single-file receive window (used by the exclusive switch build).
 esp_err_t airdrop_bridge_receive_to_file(char *out_path, size_t out_path_cap, uint32_t timeout_ms);
 
+// Start the persistent concurrent Wi-Fi + AirDrop background service (coex).
+// Watches Wi-Fi STA and automatically attaches AWDL on channel 6, calling
+// `on_file` for each received JPEG/PNG. Safe to call once after HTTP startup.
+esp_err_t airdrop_bridge_start_coex(const char *device_name, airdrop_bridge_file_cb_t on_file,
+                                    void *ctx);
+
+// Stop the background coex service (if running) and cleanly release AWDL.
+// Safe to call before entering deep sleep.
+void airdrop_bridge_stop(void);
+
+// True while AWDL is attached to the radio.
 bool airdrop_bridge_is_active(void);
 
-// Release the radio if a window was started and not finished (error paths).
+// True when `ip6` (16 bytes) is this device's AWDL link-local address, so
+// servers can refuse connections that arrive over the AirDrop link.
+bool airdrop_bridge_is_awdl_addr(const uint8_t ip6[16]);
+
+// True while an AirDrop transfer is actively receiving or being displayed.
+bool airdrop_bridge_is_transfer_active(void);
+
+// Snapshot of AirDrop coex / AWDL status for diagnostics and /api/airdrop.
+void airdrop_bridge_get_status(airdrop_bridge_status_t *out);
+
+// Release the radio if an exclusive window was started and not finished.
 void airdrop_bridge_abort(void);
 
 #ifdef __cplusplus

@@ -55,8 +55,12 @@ fits; tiles/spiffs kept.
 
 ## reTerminal E1002
 
-* **switch** — Wi‑Fi XOR AirDrop (ESP32Drop exclusive).
-* **coex** — ch6 APSTA dual-protocol RX experiment.
+* **coex (`main`)** — main firmware: concurrent Wi‑Fi STA + always-on AirDrop
+  background service on 2.4 GHz channel 6 via APSTA (full web UI on Wi‑Fi,
+  refused on `awdl0`; `/api/airdrop` status; clean detach/re-attach on channel
+  or link changes).
+* **switch (`airdrop`)** — optional exclusive fallback: Wi‑Fi XOR AirDrop
+  (hold wake at power-on for a 180 s AirDrop-only window).
 * **open** — FoA `foa_sta` + `foa_awdl` on ESP32-S3 (patched FoA / esp-wifi-hal).
 
 Bridge: `components/airdrop_bridge` → photoframe display. See

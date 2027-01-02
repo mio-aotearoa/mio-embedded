@@ -1,5 +1,5 @@
 diff --git a/ESP32Drop/src/airdrop/port/ad_port_esp32.cpp b/ESP32Drop/src/airdrop/port/ad_port_esp32.cpp
-index e2d574f..eec38b6 100644
+index e2d574f..9de6f1b 100644
 --- a/ESP32Drop/src/airdrop/port/ad_port_esp32.cpp
 +++ b/ESP32Drop/src/airdrop/port/ad_port_esp32.cpp
 @@ -1,3 +1,4 @@
@@ -178,11 +178,11 @@ index e2d574f..eec38b6 100644
       TLS client context for its whole life, and neither leaves room for the other beside
       AWDL. Recording which one claimed the device lets the second attempt be refused
       instead of half-working in a way nothing reports. */
-+  if (g_ad_role_receiver) return -3;
++  if (g_listener_running) return -3;
    g_ad_role_receiver = true;
  
    /* 0 means the library's own default, RX_MAX_AUTO (6 MiB); PSRAM can only lower what is
-@@ -1862,8 +1903,26 @@ int ad_begin(const char *name, uint32_t max_receive) {
+@@ -1862,8 +1903,30 @@ int ad_begin(const char *name, uint32_t max_receive) {
       the reasons set out in the note above ad_respond(). The hook itself stays available. */
    /* 32 KB: mbedTLS handshake state is on this stack, and CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC
     * means it cannot be moved to PSRAM. Priority 2 round-robins with the AWDL cadence. */
@@ -192,6 +192,7 @@ index e2d574f..eec38b6 100644
 +  g_listener_running = true;
 +  if (xTaskCreatePinnedToCore(tcp_listen_task, "tcp_listen", 32768, nullptr, 2,
 +                             nullptr, 1) != pdPASS) {
++    awdl_rx_tap_set(nullptr, nullptr);
 +    g_listener_running = false;
 +    return -1;
 +  }
@@ -206,7 +207,10 @@ index e2d574f..eec38b6 100644
 +    vTaskDelay(pdMS_TO_TICKS(10));
 +  if (g_listener_running) return -1;
 +  awdl_rx_tap_set(nullptr, nullptr);
-+  // TLS contexts are retained until reboot; this firmware opens one window.
++  if (g_arch_block) { heap_caps_free(g_arch_block); g_arch_block = nullptr; }
++  g_arch_buf = nullptr; g_arch_len = 0;
++  g_arch_ready = false; g_rx_active = false;
++  // TLS contexts are retained so coex can re-attach cleanly after a Wi-Fi blip.
 +  return 0;
  }
  
@@ -226,7 +230,7 @@ index 447a9e3..2008e6d 100644
   * on a device that has, and vice versa: the two cannot share the memory. */
  bool ad_role_is_receiver(void);
 diff --git a/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp b/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp
-index 16c1662..41bff35 100644
+index 16c1662..ff7747a 100644
 --- a/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp
 +++ b/ESP32Drop/src/awdl/port/awdl_port_esp32.cpp
 @@ -29,6 +29,7 @@
@@ -262,7 +266,7 @@ index 16c1662..41bff35 100644
    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
    if ((e = esp_wifi_init(&cfg))                    != ESP_OK) return e;
    if ((e = esp_wifi_set_storage(WIFI_STORAGE_RAM)) != ESP_OK) return e;
-@@ -2101,6 +2119,7 @@ static esp_err_t wifi_probe_init(void) {
+@@ -2101,6 +2120,7 @@ static esp_err_t wifi_probe_init(void) {
    ap.ap.ssid_hidden = 1; ap.ap.max_connection = 0; ap.ap.beacon_interval = 60000;
    if ((e = esp_wifi_set_config(WIFI_IF_AP, &ap))   != ESP_OK) return e;
    if ((e = esp_wifi_start())                       != ESP_OK) return e;
@@ -270,7 +274,7 @@ index 16c1662..41bff35 100644
    if ((e = esp_wifi_register_80211_tx_cb(raw_tx_done_cb)) != ESP_OK) return e;
    if ((e = esp_wifi_set_ps(WIFI_PS_NONE))          != ESP_OK) return e;
    wifi_promiscuous_filter_t filt = {
-@@ -2109,7 +2128,9 @@ static esp_err_t wifi_probe_init(void) {
+@@ -2109,7 +2129,9 @@ static esp_err_t wifi_probe_init(void) {
    if ((e = esp_wifi_set_promiscuous_filter(&filt)) != ESP_OK) return e;
    if ((e = esp_wifi_set_promiscuous_rx_cb(sniffer_cb)) != ESP_OK) return e;
    if ((e = esp_wifi_set_promiscuous(true))         != ESP_OK) return e;
@@ -280,25 +284,29 @@ index 16c1662..41bff35 100644
    return ESP_OK;
  }
  // Compose the public status. Everything here comes from ONE acquisition of the published
-@@ -2423,7 +2444,16 @@ esp_err_t awdl_begin(void) {
+@@ -2423,7 +2445,20 @@ esp_err_t awdl_begin(void) {
     * on the first pass with a window open -- the escape hatch would itself be a hang. */
    awdl_tick_init(&g_tick, nullptr);
  
 -  if ((e = wifi_probe_init()) != ESP_OK) return e;
 +  if ((e = wifi_probe_init()) != ESP_OK) {
 +#if CONFIG_AIRDROP_COEX
-+    // An attach failure must not leave our callbacks or AP enabled.
-+    ignore_state(esp_wifi_set_promiscuous(false));
-+    ignore_state(esp_wifi_set_promiscuous_rx_cb(nullptr));
-+    ignore_state(esp_wifi_register_80211_tx_cb(nullptr));
-+    ignore_state(esp_wifi_set_mode(WIFI_MODE_STA));
++    // An attach failure must not leave our callbacks or AP enabled, while
++    // leaving non-APSTA modes (e.g. a provisioning/standalone AP) untouched.
++    wifi_mode_t cur_mode;
++    if (esp_wifi_get_mode(&cur_mode) == ESP_OK && cur_mode == WIFI_MODE_APSTA) {
++      ignore_state(esp_wifi_set_promiscuous(false));
++      ignore_state(esp_wifi_set_promiscuous_rx_cb(nullptr));
++      ignore_state(esp_wifi_register_80211_tx_cb(nullptr));
++      ignore_state(esp_wifi_set_mode(WIFI_MODE_STA));
++    }
 +#endif
 +    return e;
 +  }
  
    /* wifi_probe_init() derived the locally-administered AWDL identity and installed that
       exact address on WIFI_IF_AP before enabling it, so the hardware can ACK frames sent
-@@ -2513,11 +2543,21 @@ esp_err_t awdl_end(void) {
+@@ -2513,11 +2548,21 @@ esp_err_t awdl_end(void) {
    /* 2. The radio. Promiscuous off FIRST: sniffer_cb writes into the frame ring from the
     *    Wi-Fi task, and proc_task is already gone, so every frame after this point is work
     *    nobody will ever collect. */

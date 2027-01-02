@@ -1,0 +1,208 @@
+diff --git a/main/http_server.c b/main/http_server.c
+index 3645679..c54cadb 100644
+--- a/main/http_server.c
++++ b/main/http_server.c
+@@ -1,4 +1,6 @@
+ #include "http_server.h"
++#include "airdrop_bridge.h"
++#include "lwip/sockets.h"
+ 
+ #include <dirent.h>
+ #include <errno.h>
+@@ -197,9 +199,33 @@ static bool refuse_foreign_request(httpd_req_t *req)
+     return false;
+ }
+ 
++#if CONFIG_AIRDROP_COEX
++// httpd listens on every interface, and the concurrent AirDrop link adds an
++// AWDL netif that nearby Apple devices can reach. Keep the web UI on Wi-Fi.
++static bool request_via_awdl(httpd_req_t *req)
++{
++    struct sockaddr_storage local;
++    socklen_t len = sizeof(local);
++    int fd = httpd_req_to_sockfd(req);
++    if (fd < 0 || getsockname(fd, (struct sockaddr *) &local, &len) != 0 ||
++        local.ss_family != AF_INET6) {
++        return false;
++    }
++    const struct sockaddr_in6 *a = (const struct sockaddr_in6 *) &local;
++    return airdrop_bridge_is_awdl_addr((const uint8_t *) &a->sin6_addr);
++}
++#endif
++
+ // Dispatch trampoline: the real handler travels in user_ctx (no route used it).
+ static esp_err_t auth_gate(httpd_req_t *req)
+ {
++#if CONFIG_AIRDROP_COEX
++    if (request_via_awdl(req)) {
++        httpd_resp_set_status(req, "403 Forbidden");
++        httpd_resp_set_type(req, "application/json");
++        return httpd_resp_sendstr(req, "{\"error\":\"web UI is not served over AirDrop\"}");
++    }
++#endif
+     if (refuse_foreign_request(req)) {
+         return ESP_OK;
+     }
+@@ -994,6 +1020,45 @@ static esp_err_t battery_handler(httpd_req_t *req)
+     return ESP_OK;
+ }
+ 
++static esp_err_t airdrop_handler(httpd_req_t *req)
++{
++    if (!system_ready) {
++        httpd_resp_set_status(req, HTTPD_503);
++        httpd_resp_sendstr(req, "System is still initializing");
++        return ESP_FAIL;
++    }
++
++    airdrop_bridge_status_t st;
++    airdrop_bridge_get_status(&st);
++
++    cJSON *response = cJSON_CreateObject();
++    if (response == NULL) {
++        httpd_resp_set_status(req, HTTPD_500);
++        httpd_resp_sendstr(req, "Failed to create JSON response");
++        return ESP_FAIL;
++    }
++
++    cJSON_AddBoolToObject(response, "coex_enabled", st.coex_enabled);
++    cJSON_AddBoolToObject(response, "service_running", st.service_running);
++    cJSON_AddBoolToObject(response, "active", st.active);
++    cJSON_AddBoolToObject(response, "awdl_locked", st.awdl_locked);
++    cJSON_AddBoolToObject(response, "rx_active", st.rx_active);
++    cJSON_AddNumberToObject(response, "sta_channel", st.sta_channel);
++    cJSON_AddNumberToObject(response, "required_channel", st.required_channel);
++    cJSON_AddNumberToObject(response, "peers", st.peers);
++    cJSON_AddNumberToObject(response, "files_ok", st.files_ok);
++    cJSON_AddNumberToObject(response, "rx_bytes", st.rx_bytes);
++    cJSON_AddStringToObject(response, "device_name", st.device_name);
++
++    char *json_str = cJSON_Print(response);
++    httpd_resp_set_type(req, "application/json");
++    httpd_resp_sendstr(req, json_str);
++
++    free(json_str);
++    cJSON_Delete(response);
++    return ESP_OK;
++}
++
+ static esp_err_t sensor_handler(httpd_req_t *req)
+ {
+     if (!system_ready) {
+@@ -2837,6 +2902,7 @@ esp_err_t http_server_init(void)
+         register_uri("/api/crash/clear", HTTP_POST, crash_clear_handler);
+ 
+         register_uri("/api/battery", HTTP_GET, battery_handler);
++        register_uri("/api/airdrop", HTTP_GET, airdrop_handler);
+ 
+         register_uri("/api/sensor", HTTP_GET, sensor_handler);
+ 
+diff --git a/main/main.c b/main/main.c
+index ec6cef2..a305551 100644
+--- a/main/main.c
++++ b/main/main.c
+@@ -565,6 +565,38 @@ static void start_standalone_hotspot(void)
+     ESP_LOGI(TAG, "Hotspot %s up: web UI on http://192.168.4.1", get_setup_ap_ssid());
+ }
+ 
++#if CONFIG_AIRDROP_COEX
++// Runs on the AirDrop service task for each received JPEG/PNG, while Wi-Fi and
++// the web UI stay up. The panel lock inside display_flow serialises it with
++// uploads, rotation and the buttons.
++static void show_airdrop_photo(const char *path, void *ctx)
++{
++    (void) ctx;
++    power_manager_reset_sleep_timer();
++    image_format_t format = image_processor_detect_format(path);
++    if (format != IMAGE_FORMAT_JPG && format != IMAGE_FORMAT_PNG) {
++        ESP_LOGW(TAG, "AirDrop file %s not displayable", path);
++        unlink(path);
++        return;
++    }
++    display_publish_t pub = {.display_name = (format == IMAGE_FORMAT_JPG) ? CURRENT_JPG_PATH
++                                                                          : CURRENT_PNG_PATH};
++    esp_err_t err = display_flow_stream_file(path, format,
++                                             processing_settings_get_dithering_algorithm(), &pub,
++                                             !storage_has_persistent_storage());
++    if (err != ESP_OK) {
++        ESP_LOGW(TAG, "AirDrop photo not shown: %s", esp_err_to_name(err));
++        unlink(path);
++        return;
++    }
++    display_flow_retire_source(path, format, false);
++    // The picture isn't the image URL's: a 304 for its ETag must not keep this up
++    config_manager_clear_image_etag();
++    ha_notify_update();
++    power_manager_reset_sleep_timer();
++}
++#endif
++
+ void deep_sleep_wake_main(wakeup_source_t wakeup_src)
+ {
+     bool is_button_wake = (wakeup_src == WAKEUP_SOURCE_ROTATE_BUTTON);
+@@ -1079,6 +1111,15 @@ void app_main(void)
+     ESP_ERROR_CHECK(http_server_init());
+     http_server_set_ready();
+ 
++#if CONFIG_AIRDROP_COEX
++    // AirDrop beside Wi-Fi for the rest of this wake: the service attaches AWDL
++    // whenever the station is on channel 6 and lets go when it leaves
++    if (airdrop_bridge_start_coex(config_manager_get_device_name(), show_airdrop_photo, NULL) !=
++        ESP_OK) {
++        ESP_LOGW(TAG, "AirDrop service not started; Wi-Fi continues");
++    }
++#endif
++
+     ESP_LOGI(TAG, "PhotoFrame started successfully");
+ 
+     if (wifi_err == ESP_OK) {
+diff --git a/main/power_manager.c b/main/power_manager.c
+index 97a6807..fb9d627 100644
+--- a/main/power_manager.c
++++ b/main/power_manager.c
+@@ -1,3 +1,4 @@
++#include "airdrop_bridge.h"
+ #include "power_manager.h"
+ 
+ #include <driver/gpio.h>
+@@ -109,6 +110,11 @@ static void rotation_timer_task(void *arg)
+             continue;
+         }
+ 
++        // Let an AirDrop photo reach the panel before a scheduled rotation
++        if (airdrop_bridge_is_transfer_active()) {
++            continue;
++        }
++
+         if (config_manager_get_auto_rotate()) {
+             int64_t now = esp_timer_get_time();
+ 
+@@ -151,8 +157,16 @@ static void sleep_timer_task(void *arg)
+         // Disable modem power save only when someone may be looking (BOOT/cold-boot
+         // wake on a deep-sleep frame, or external power); full RX costs ~60-70mA.
+         bool usb_powered = board_hal_is_usb_connected();
+-        wifi_manager_set_performance_mode(wake_policy_wifi_performance(
+-            config_manager_get_deep_sleep_enabled(), wakeup_source, usb_powered));
++        // AWDL shares the radio with the station and cannot keep its
++        // availability windows through modem sleep
++        wifi_manager_set_performance_mode(
++            airdrop_bridge_is_active() ||
++            wake_policy_wifi_performance(config_manager_get_deep_sleep_enabled(), wakeup_source,
++                                         usb_powered));
++        // An AirDrop transfer in flight keeps the frame awake until it lands
++        if (airdrop_bridge_is_transfer_active()) {
++            power_manager_reset_sleep_timer();
++        }
+ 
+ #ifndef DEBUG_DEEP_SLEEP_WAKE
+         if (usb_powered) {
+@@ -572,6 +586,9 @@ void power_manager_enter_sleep(void)
+ 
+     power_manager_disable_auto_light_sleep();
+ 
++    // Detach AWDL before the display lock and the Wi-Fi teardown below
++    airdrop_bridge_stop();
++
+     if (s_before_sleep) {
+         s_before_sleep();
+     }

@@ -2,8 +2,9 @@
 """Build the AirDrop-enabled reTerminal E1002 firmware variants.
 
 Three firmwares:
-  switch — photoframe + exclusive ESP32Drop (IDF)
-  coex   — photoframe + Espressif APSTA ch6 dual-protocol experiment (IDF)
+  coex   — MAIN firmware: photoframe Wi-Fi + AirDrop at the same time on 2.4 GHz
+           channel 6 (IDF, Espressif APSTA); alias `main`
+  switch — photoframe + exclusive ESP32Drop boot window (IDF); alias `airdrop`
   open   — FoA open-MAC concurrent STA + AWDL (Rust/embassy, ESP32-S3)
 
 `all` builds every variant. IDF variants need ESP-IDF 6 + npm; open needs the
@@ -29,6 +30,7 @@ IDF_VARIANTS = {
 # Kept for host tests that iterate IDF-only builds.
 VARIANTS = IDF_VARIANTS
 ALL_VARIANTS = ("switch", "coex", "open")
+ALIASES = {"main": "coex", "airdrop": "switch"}
 REQUIRED_ASSETS = [
     "main/webapp/index.html.gz",
     "main/webapp/icon.svg.gz",
@@ -182,18 +184,22 @@ def prepare_idf(skip_assets):
     check_assets()
 
 
+def resolve_variant(name):
+    return ALIASES.get(name, name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "variant", nargs="?", default="all",
-        choices=["all", "airdrop", *ALL_VARIANTS],
+        choices=["all", *ALIASES, *ALL_VARIANTS],
     )
     parser.add_argument("--build-dir", default=str(ROOT / "build"))
     parser.add_argument("--skip-assets", action="store_true",
                         help="Reuse generated webapp and splash assets (IDF only)")
     args = parser.parse_args()
 
-    variant = "switch" if args.variant == "airdrop" else args.variant
+    variant = resolve_variant(args.variant)
     names = list(ALL_VARIANTS) if variant == "all" else [variant]
     idf_names = [n for n in names if n in IDF_VARIANTS]
     want_open = "open" in names

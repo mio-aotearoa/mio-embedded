@@ -1,19 +1,26 @@
-# Extra sdkconfig for the AirDrop-enabled reTerminal E1002 build.
-# Appended after the upstream defaults (see build.sh), so it only overrides or
-# adds what the AirDrop boot window needs.
+# Extra sdkconfig for the AirDrop-enabled reTerminal E1002 builds.
+# Appended after the upstream defaults (see build.py), so it only overrides or
+# adds what AirDrop and concurrent Wi-Fi + AWDL need.
 
 # AWDL speaks IPv6 only: link-local addressing plus multicast for mDNS.
 CONFIG_LWIP_IPV6=y
 CONFIG_LWIP_IPV6_AUTOCONFIG=y
 CONFIG_LWIP_IPV6_NUM_ADDRESSES=4
 
-# ESP32Drop runs a TLS listener (mbedTLS) with a 32 KB task stack and needs
-# internal RAM for the handshake, not just PSRAM.
-CONFIG_MBEDTLS_SSL_PROTO_TLS1_2=y
-CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=y
+# Concurrent HTTP server (10 sockets) + AirDrop TLS listener (up to 12 parallel
+# sharingd connections + listen socket) + mDNS + HTTPS/Tailscale + RuView ping
+# exceed upstream's 16-socket cap.
+CONFIG_LWIP_MAX_SOCKETS=32
+CONFIG_LWIP_MAX_ACTIVE_TCP=32
+CONFIG_LWIP_MAX_LISTENING_TCP=16
 
-# The bridge runs from app_main; ESP32Drop's own listener task is created by
-# ad_begin(), so the main task only needs room for the poll loop.
+# AirDrop requires TLS 1.2; keep upstream's CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# so AirDrop TLS, HTTPS fetches, and Tailscale share PSRAM instead of starving
+# internal SRAM needed by Wi-Fi DMA and AWDL rings.
+CONFIG_MBEDTLS_SSL_PROTO_TLS1_2=y
+
+# Keep upstream's 8 KB main task stack; the concurrent AirDrop service runs on
+# its own 12 KB task and ESP32Drop's TLS listener runs on a 32 KB task.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 
 # RuView on-device CSI sensing (requires WiFi station mode).

@@ -1,4 +1,4 @@
-# ch6 2.4 GHz dual-protocol receive: Wi-Fi STA + AWDL on the same radio.
+# Main firmware: Wi-Fi STA and AirDrop at the same time on 2.4 GHz channel 6.
 # Common AirDrop settings come from sdkconfig.airdrop first.
 CONFIG_AIRDROP_COEX=y
 # SoftAP interface is required for ESP32Drop's APSTA attach on channel 6.

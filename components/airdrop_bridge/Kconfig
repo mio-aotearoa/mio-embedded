@@ -1,11 +1,11 @@
 menu "AirDrop bridge"
 config AIRDROP_COEX
-    bool "ch6 2.4 GHz dual-protocol receive (Wi-Fi STA + AWDL)"
-    default n
+    bool "Concurrent Wi-Fi STA + AirDrop on 2.4 GHz channel 6"
+    default y
     help
-        Experiment: keep a connected 2.4 GHz station on channel 6 and attach
-        AWDL via APSTA so the same radio can receive ordinary Wi-Fi frames and
-        AWDL/AirDrop frames together. Requires a router already on channel 6
-        (the only 2.4 GHz AWDL channel). HTTP GETs stay up to exercise the
-        Wi-Fi path while AirDrop may arrive. Timing is experimental.
+        Keep the normal Wi-Fi STA photoframe stack (HTTP web UI, mDNS,
+        albums, rotation, Home Assistant, Tailscale) running while attaching
+        AWDL/AirDrop on the same radio via APSTA whenever the 2.4 GHz router
+        is on channel 6 (the 2.4 GHz AWDL social channel).
+        Disable this only for the exclusive boot-button AirDrop build.
 endmenu

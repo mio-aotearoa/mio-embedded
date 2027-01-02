@@ -75,8 +75,8 @@ index 4e881e6..b62ac3e 100644
  static void delayed_sleep_task(void *arg)
  {
      vTaskDelay(pdMS_TO_TICKS(1000));
-@@ -2851,6 +2898,7 @@ esp_err_t http_server_init(void)
-         register_uri("/api/battery", HTTP_GET, battery_handler);
+@@ -2896,6 +2943,7 @@ esp_err_t http_server_init(void)
+         register_uri("/api/airdrop", HTTP_GET, airdrop_handler);
  
          register_uri("/api/sensor", HTTP_GET, sensor_handler);
 +        register_uri("/api/ruview", HTTP_GET, ruview_handler);

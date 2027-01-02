@@ -4,16 +4,36 @@ Three firmwares share one entrypoint (`build.sh` / `build.py`):
 
 | Variant | Stack | Behaviour |
 | --- | --- | --- |
-| `switch` (`airdrop` alias) | IDF photoframe + ESP32Drop exclusive | Normal boot uses Wi‑Fi. Hold green wake/select at power-on for a 180-second AirDrop window, then display the received JPEG/PNG and sleep. Reboot to switch modes. |
-| `coex` | IDF photoframe + Espressif APSTA + ESP32Drop | **ch6 2.4 GHz dual-protocol RX experiment** on the closed Wi‑Fi blob. After Wi‑Fi/HTTP startup, if STA is on channel 6, keep ordinary Wi‑Fi (HTTP GETs) and attach AWDL for AirDrop on the same radio. |
+| `coex` (`main` alias) | IDF photoframe + Espressif APSTA + ESP32Drop | **Main firmware: concurrent Wi‑Fi + AirDrop on 2.4 GHz channel 6.** Boots normal photoframe Wi‑Fi (full web UI, uploads, rotation, Home Assistant, Tailscale, RuView CSI) and runs a persistent AirDrop receiver in the background whenever the router is on channel 6. |
+| `switch` (`airdrop` alias) | IDF photoframe + ESP32Drop exclusive | Optional exclusive build for networks where the router cannot be placed on channel 6. Normal boot uses Wi‑Fi; hold green wake/select at power-on for a 180-second AirDrop-only window, then display and sleep. |
 | `open` | FoA (`foa_sta` + `foa_awdl`) | **Faithful concurrent Wi‑Fi + AWDL** on an open MAC. Separate Rust image for **ESP32-S3** (in-tree FoA / esp-wifi-hal patches). See [`../reterminal-e1002-open/README.md`](../reterminal-e1002-open/README.md). |
 
-### Coex notes
+### Concurrent Wi‑Fi + AirDrop notes (`main` / `coex`)
 
-Requires a provisioned **2.4 GHz router on channel 6**. HTTP GETs and keep-alive
-stay up as the Wi‑Fi side of the test; other mutations return 503. Losing
-channel 6 ends the window. Failed cleanup reboots and skips the next window
-once. One window per boot; TLS allocations remain until reboot.
+* **Router setup:** set your 2.4 GHz Wi‑Fi AP to **channel 6** (20 MHz
+  recommended) — channel 6 is the only 2.4 GHz AWDL social channel.
+* **Always-on background service:** after Wi‑Fi and the HTTP server start, the
+  AirDrop service watches the station and automatically attaches AWDL via APSTA
+  whenever the station is on channel 6. Unlimited JPEG/PNG photos can be
+  AirDropped without rebooting while the full photoframe web UI (GET and
+  POST/PUT/DELETE), buttons, Home Assistant, Tailscale, and RuView CSI stay up.
+* **Security & isolation:** ESP32Drop's TLS listener (`:8770`) binds only to
+  `awdl0`, and photoframe's HTTP server rejects requests arriving on `awdl0`'s
+  link-local IPv6 address (403) so nearby Apple devices can AirDrop photos
+  without reaching the web UI.
+* **Channel changes & reconnects:** if Wi‑Fi connects on another channel, Wi‑Fi
+  continues normally and AirDrop waits (and logs a hint); if Wi‑Fi drops or
+  leaves channel 6, AWDL detaches cleanly and re-attaches automatically when the
+  station returns to channel 6.
+* **Status endpoint:** `GET /api/airdrop` over Wi‑Fi reports live concurrent
+  status (`coex_enabled`, `service_running`, `active`, `awdl_locked`,
+  `rx_active`, `sta_channel`, `required_channel`, `peers`, `files_ok`,
+  `rx_bytes`, `device_name`).
+* **Power management:** holds `ESP_PM_CPU_FREQ_MAX` and `WIFI_PS_NONE` while
+  AWDL is attached so ECDSA P-256 TLS handshakes stay inside the ~52 ms ch6
+  window. On USB power or with deep sleep disabled, Wi‑Fi + AirDrop stay up
+  indefinitely; on battery with deep sleep enabled, active transfers extend the
+  auto-sleep timer and `airdrop_bridge_stop()` detaches AWDL before deep sleep.
 
 ### Open notes
 
@@ -21,12 +41,12 @@ The open image targets **ESP32-S3** (E1002) via local patches on FoA /
 `esp-wifi-hal` (`patches/FoA`, `patches/esp-wifi-hal`). It runs real FoA STA
 (associate or scan) + AWDL (peer/service events) and transmits companion
 READY/SESSION frames on UART1. Panel integration with photoframe is still
-separate from `switch`/`coex`.
+separate from `coex`/`switch`.
 
 ## Build
 
 Requires ESP-IDF 6.0, Node.js/npm and upstream splash dependencies for
-`switch`/`coex`. The `open` variant needs the Rust esp toolchain instead.
+`coex`/`switch`. The `open` variant needs the Rust esp toolchain instead.
 Both IDF variants were compiled and linked with **ESP-IDF 6.0.3**
 (`c6c28ec49071929fe0a48a258ce16f67b70863b8`), GCC 15.3.0. On macOS (including
 Apple Silicon), install ESP-IDF with the [Espressif macOS
@@ -38,15 +58,15 @@ instructions](https://docs.espressif.com/projects/esp-idf/en/v6.0/esp32s3/get-st
 export IDF_TOOLS_PATH="$PWD/.toolchains/espressif"
 . ./.toolchains/esp-idf/export.sh
 nix shell nixpkgs#cmake nixpkgs#ninja -c \
+  ./firmware/reterminal-e1002/build.sh main    # concurrent Wi-Fi + AirDrop (coex)
+nix shell nixpkgs#cmake nixpkgs#ninja -c \
+  ./firmware/reterminal-e1002/build.sh switch  # exclusive boot-window fallback
+nix shell nixpkgs#cmake nixpkgs#ninja -c \
   ./firmware/reterminal-e1002/build.sh         # switch + coex + open
-nix shell nixpkgs#cmake nixpkgs#ninja -c \
-  ./firmware/reterminal-e1002/build.sh switch
-nix shell nixpkgs#cmake nixpkgs#ninja -c \
-  ./firmware/reterminal-e1002/build.sh coex
-./firmware/reterminal-e1002/build.sh open     # FoA; no IDF required
+./firmware/reterminal-e1002/build.sh open      # FoA; no IDF required
 ```
 
-The IDF builder applies the three photoframe patches and ESP32Drop's, then
+The IDF builder applies the photoframe, ESP32Drop, and RuView patches, then
 generates web/splash assets. Use the minimal Nix shell rather than
 `nix develop`: the devShell's Python packages can shadow the project-local
 ESP-IDF virtualenv.
@@ -81,7 +101,7 @@ rebuild with `--skip-assets`. Each IDF variant has its own `sdkconfig`.
 
 ## Outputs and flashing
 
-Each `build/e1002-{switch,coex}/` contains:
+Each `build/e1002-{coex,switch}/` contains:
 
 * `firmware.bin`: merged bootloader, partition table, initial OTA data and app;
   flash at **0x0**.
@@ -92,8 +112,9 @@ Each `build/e1002-{switch,coex}/` contains:
 `espflash` is installed). Flash with `espflash flash …`.
 
 ```bash
-python -m esptool --chip esp32s3 -p /dev/ttyACM0 write-flash 0x0 build/e1002-switch/firmware.bin
-# coex: build/e1002-coex/firmware.bin
+# Main firmware (concurrent Wi-Fi + AirDrop on 2.4 GHz ch6):
+python -m esptool --chip esp32s3 -p /dev/ttyACM0 write-flash 0x0 build/e1002-coex/firmware.bin
+# Exclusive fallback: build/e1002-switch/firmware.bin
 # open: espflash flash build/e1002-open/e1002-open.elf
 ```
 
@@ -101,12 +122,13 @@ python -m esptool --chip esp32s3 -p /dev/ttyACM0 write-flash 0x0 build/e1002-swi
 
 ```bash
 python3 -m unittest discover -s firmware/reterminal-e1002/test -v
-scripts/patches.sh status esp32-photoframe ESP32Drop esp-wifi-hal FoA
+scripts/patches.sh status esp32-photoframe ESP32Drop RuView esp-wifi-hal FoA
 ```
 
-Host tests cover IDF build isolation, radio ownership/channel guards, driver
-errors, listener shutdown, HTTP mutation gating, and the open cargo command
-shape. IDF images have not been flashed or tested on an E1002. For coex, put
-the AP on **2.4 GHz channel 6**, poll HTTP during the window, and send a
-JPEG/PNG over AirDrop. Dual-protocol success under load is unverified. For
-open, prove STA + AWDL heartbeats on the E1002 (ESP32-S3).
+Host tests cover IDF build isolation, default concurrent main config, radio
+ownership/channel guards, driver errors, listener shutdown & archive cleanup,
+AWDL web-UI isolation, `/api/airdrop` registration, RuView promiscuous sharing,
+and the open cargo command shape. On hardware, set your 2.4 GHz router to
+**channel 6**, open `http://<frame>.local/api/airdrop` to confirm `active: true`
+and `sta_channel: 6`, and send JPEG/PNG photos over AirDrop while using the web
+UI.

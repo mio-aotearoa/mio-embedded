@@ -151,15 +151,22 @@ int main() {
 #define pdMS_TO_TICKS(x) (x)
 bool g_listener_stop=false, g_listener_running=false, detached=false;
 int remaining=0;
+void *g_arch_block=nullptr; const unsigned char *g_arch_buf=nullptr;
+unsigned g_arch_len=0; bool g_arch_ready=false, g_rx_active=false; int freed=0;
+void heap_caps_free(void *p) { if (p) freed++; }
 void vTaskDelay(int) { if(remaining>0 && --remaining==0) g_listener_running=false; }
 void awdl_rx_tap_set(std::nullptr_t, std::nullptr_t) {detached=true;}
 '''
         assertions = r'''
 int main() {
- g_listener_running=true;
+ static char block[4];
+ g_listener_running=true; g_arch_block=block; g_arch_ready=true;
  assert(ad_end()==-1); assert(g_listener_stop); assert(!detached);
+ assert(g_arch_ready && freed==0);   // busy: nothing released
  remaining=3;
  assert(ad_end()==0); assert(detached); assert(!g_listener_running);
+ // A re-attach must not inherit an uncollected archive.
+ assert(!g_arch_ready && !g_arch_block && freed==1);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
@@ -170,26 +177,33 @@ int main() {
             subprocess.run([str(binary)], check=True)
 
 
-    def test_http_mutations_are_gated_only_during_coex(self):
+    def test_web_ui_refused_over_awdl_only_in_coex(self):
         source = patched_source("esp32-photoframe", "main/http_server.c")
-        start = source.index("static esp_err_t auth_gate(httpd_req_t *req)\n{")
-        end = source.index("\n}\n", start) + 2
+        start = source.index("#if CONFIG_AIRDROP_COEX\n// httpd listens on every interface")
+        end = source.index("\n}\n", source.index("static esp_err_t auth_gate(httpd_req_t *req)\n{")) + 2
         stub = r'''
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
-using esp_err_t=int;
-constexpr int ESP_OK=0, HTTP_GET=0, HTTP_POST=1;
+using esp_err_t=int; using socklen_t=unsigned;
+constexpr int ESP_OK=0, HTTP_GET=0, HTTP_POST=1, AF_INET=2, AF_INET6=10;
 struct httpd_req_t {int method; const char *uri; void *user_ctx;};
+struct sockaddr {int sa_family;};
+struct in6_addr {uint8_t b[16];};
+struct sockaddr_in6 {int sin6_family; in6_addr sin6_addr;};
+struct sockaddr_storage {int ss_family; uint8_t pad[32];};
 using http_handler_fn=int(*)(httpd_req_t*);
 enum auth_result_t {AUTH_OK, AUTH_DENIED, AUTH_LOCKED_OUT};
 auth_result_t result=AUTH_OK;
-bool active=false, handled=false;
+bool handled=false, via_awdl=false; int family=AF_INET6;
 const char *status=nullptr;
+int httpd_req_to_sockfd(httpd_req_t*) {return 3;}
+int getsockname(int, sockaddr *s, socklen_t*) {
+ auto *a=(sockaddr_in6*)s; a->sin6_family=family; memset(&a->sin6_addr, via_awdl?0xfe:0x20, 16); return 0;}
+bool airdrop_bridge_is_awdl_addr(const uint8_t ip6[16]) {return ip6[0]==0xfe;}
 bool refuse_foreign_request(httpd_req_t*) {return false;}
 auth_result_t http_auth_check(httpd_req_t*, int64_t*) {return result;}
-bool airdrop_bridge_is_active() {return active;}
 void httpd_resp_set_status(httpd_req_t*, const char *s) {status=s;}
 void httpd_resp_set_hdr(httpd_req_t*, const char*, const char*) {}
 void httpd_resp_set_type(httpd_req_t*, const char*) {}
@@ -198,18 +212,18 @@ int handler(httpd_req_t*) {handled=true; return 0;}
 '''
         assertions = r'''
 int main() {
- httpd_req_t req{HTTP_POST, "/api/sleep", (void*)handler};
- auth_gate(&req); assert(handled);
- handled=false; active=true; auth_gate(&req);
+ httpd_req_t req{HTTP_GET, "/", (void*)handler};
+ auth_gate(&req); assert(handled);                   // Wi-Fi client
+ handled=false; via_awdl=true; auth_gate(&req);
 #if CONFIG_AIRDROP_COEX
- assert(!handled && !strcmp(status,"503 Service Unavailable"));
+ assert(!handled && !strcmp(status,"403 Forbidden"));
 #else
  assert(handled);
 #endif
- handled=false; req.method=HTTP_GET; auth_gate(&req); assert(handled);
- handled=false; req.method=HTTP_POST; req.uri="/api/keep_alive";
- auth_gate(&req); assert(handled);
- handled=false; result=AUTH_DENIED;
+ handled=false; via_awdl=false; req.method=HTTP_POST; auth_gate(&req);
+ assert(handled);                                    // writes stay open on Wi-Fi
+ handled=false; family=AF_INET; via_awdl=true; auth_gate(&req); assert(handled);
+ handled=false; family=AF_INET6; via_awdl=false; result=AUTH_DENIED;
  auth_gate(&req); assert(!handled && !strcmp(status,"401 Unauthorized"));
 }
 '''
@@ -221,6 +235,90 @@ int main() {
                 subprocess.run(["g++", "-std=c++17", f"-DCONFIG_AIRDROP_COEX={coex}",
                                 str(cpp), "-o", str(binary)], check=True)
                 subprocess.run([str(binary)], check=True)
+
+    def test_main_firmware_defaults_to_concurrent(self):
+        self.assertEqual(build.resolve_variant("main"), "coex")
+        self.assertEqual(build.resolve_variant("airdrop"), "switch")
+        kconfig = (ROOT / "components/airdrop_bridge/Kconfig").read_text()
+        self.assertIn("default y", kconfig)
+        self.assertIn("# CONFIG_AIRDROP_COEX is not set",
+                      (HERE / "sdkconfig.switch").read_text())
+        airdrop_cfg = (HERE / "sdkconfig.airdrop").read_text()
+        self.assertIn("CONFIG_LWIP_MAX_SOCKETS=32", airdrop_cfg)
+        self.assertNotIn("CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=y", airdrop_cfg)
+        main = patched_source("esp32-photoframe", "main/main.c")
+        self.assertIn("airdrop_bridge_start_coex(", main)
+        http = patched_source("esp32-photoframe", "main/http_server.c")
+        self.assertIn('register_uri("/api/airdrop", HTTP_GET, airdrop_handler)', http)
+        power = patched_source("esp32-photoframe", "main/power_manager.c")
+        self.assertLess(power.index("airdrop_bridge_stop();"),
+                        power.index("display_prepare_for_sleep("))
+
+    def test_ruview_preserves_existing_promiscuous_owner(self):
+        source = patched_source("RuView", "firmware/esp32-csi-node/main/csi_collector.c")
+        # Extract the promiscuous ownership block from csi_collector_init() and
+        # the full csi_collector_stop() to verify AWDL's promiscuous RX callback
+        # and filter are never clobbered when RuView starts or stops.
+        p_start = source.index("    bool already_promisc = false;")
+        p_end = source.index("\n#if CONFIG_SOC_WIFI_HE_SUPPORT", p_start)
+        promisc_block = source[p_start:p_end]
+        s_start = source.index("void csi_collector_stop(void)")
+        s_end = source.index("\n}\n", s_start) + 2
+        stop_fn = source[s_start:s_end]
+        stub = r'''
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#define ESP_OK 0
+#define ESP_ERROR_CHECK(x) assert((x) == ESP_OK)
+#define ESP_LOGI(...) ((void)0)
+#define WIFI_PROMIS_FILTER_MASK_MGMT 1
+struct wifi_promiscuous_filter_t { int filter_mask; };
+using esp_ping_handle_t = void*;
+esp_ping_handle_t s_self_ping = nullptr;
+bool s_owns_promisc = false;
+int64_t s_next_edge_enqueue_us = 0, s_last_process_us = 0;
+uint64_t s_last_gate_bucket = 0;
+bool g_promisc = false;
+int g_set_promisc_calls = 0, g_set_cb_calls = 0, g_set_filt_calls = 0;
+int esp_wifi_get_promiscuous(bool *en) { *en = g_promisc; return ESP_OK; }
+int esp_wifi_set_promiscuous(bool en) { g_promisc = en; g_set_promisc_calls++; return ESP_OK; }
+int esp_wifi_set_promiscuous_rx_cb(void (*)(void*, int)) { g_set_cb_calls++; return ESP_OK; }
+int esp_wifi_set_promiscuous_filter(const wifi_promiscuous_filter_t *) { g_set_filt_calls++; return ESP_OK; }
+void wifi_promiscuous_cb(void*, int) {}
+void esp_ping_stop(esp_ping_handle_t) {}
+void esp_ping_delete_session(esp_ping_handle_t) {}
+void esp_wifi_set_csi(bool) {}
+void esp_wifi_set_csi_rx_cb(void*, void*) {}
+void init_promisc_portion() {
+'''
+        assertions = r'''
+int main() {
+  // Case 1: AWDL already owns promiscuous mode -> RuView must leave it alone.
+  g_promisc = true;
+  init_promisc_portion();
+  assert(!s_owns_promisc);
+  assert(g_set_promisc_calls == 0 && g_set_cb_calls == 0 && g_set_filt_calls == 0);
+  csi_collector_stop();
+  assert(g_promisc);
+  assert(g_set_promisc_calls == 0);
+
+  // Case 2: Nobody owns promiscuous mode -> RuView claims and releases it.
+  g_promisc = false;
+  init_promisc_portion();
+  assert(s_owns_promisc && g_promisc);
+  assert(g_set_promisc_calls == 1 && g_set_cb_calls == 1 && g_set_filt_calls == 1);
+  csi_collector_stop();
+  assert(!s_owns_promisc && !g_promisc);
+  assert(g_set_promisc_calls == 2);
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp = Path(tmp) / "ruview_promisc.cpp"
+            cpp.write_text(stub + promisc_block + "\n}\n" + stop_fn + assertions)
+            binary = Path(tmp) / "ruview_promisc"
+            subprocess.run(["g++", "-std=c++17", str(cpp), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
 
 
 if __name__ == "__main__":

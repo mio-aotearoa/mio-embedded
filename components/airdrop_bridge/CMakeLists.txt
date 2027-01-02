@@ -1,4 +1,5 @@
-# AirDrop receive window: exclusive boot selection or experimental APSTA.
+# AirDrop receive bridge: concurrent ch6 Wi-Fi+AWDL service (default) or
+# exclusive boot-time receive window.
 #
 # ESP32Drop's receive path is the AWDL port plus the AirDrop port; its codecs are
 # header-only. The sender/BLE files are intentionally not compiled (they are a
@@ -25,6 +26,7 @@ idf_component_register(
         esp_driver_gpio
         esp_event
         esp_netif
+        esp_pm
         esp_timer
         esp_wifi
         freertos

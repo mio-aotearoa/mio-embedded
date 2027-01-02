@@ -54,7 +54,7 @@ Images land in `third_party/out/`. Hermetic host tests: `nix build` →
 export IDF_TOOLS_PATH="$PWD/.toolchains/espressif"
 . .toolchains/esp-idf/export.sh
 nix shell nixpkgs#cmake nixpkgs#ninja -c \
-  ./firmware/reterminal-e1002/build.sh switch
+  ./firmware/reterminal-e1002/build.sh main    # concurrent Wi-Fi + AirDrop (ch6)
 ```
 
 See [`firmware/reterminal-e1002/README.md`](firmware/reterminal-e1002/README.md).

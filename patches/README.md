@@ -88,12 +88,15 @@ Do not land pure formatting-only diffs in patches.
 
 * **esp32-photoframe** — `0001` `EXTRA_COMPONENT_DIRS` for this repo’s
   `components/` and absolute `SDKCONFIG_DEFAULTS`; `0002` the AirDrop boot
-  window (hold wake at power-on → receive → display pipeline); `0003` coex
-  guards: HTTP mutations blocked while AWDL is active, sleep/rotate deferred;
-  `0004` `ruview_sense` component and `/api/ruview` endpoint.
-* **ESP32Drop** — `0001` borrow live STA driver for ch6 dual-protocol coex.
+  window for the exclusive `switch` build; `0003` always-on concurrent Wi‑Fi +
+  AirDrop service on ch6 (`airdrop_bridge_start_coex`, `/api/airdrop` status,
+  403 for web UI over `awdl0`, transfer-aware sleep/rotation, clean stop before
+  deep sleep); `0004` `ruview_sense` component and `/api/ruview` endpoint.
+* **ESP32Drop** — `0001` borrow live STA driver on ch6 for concurrent coex,
+  interface-scoped `:8770` bind, clean shutdown/re-attach.
 * **esp-wifi-hal** / **FoA** — `0001` ESP32-S3 support.
-* **RuView** — `0001` embedded start/stop lifecycle for CSI sensing; `0002`
+* **RuView** — `0001` embedded start/stop lifecycle for CSI sensing (preserving
+  an existing promiscuous RX owner such as AWDL); `0002`
   moves the working arrays and SPSC ring buffer in `edge_processing.c` to PSRAM.
 * **TactileBrowser** (Lexbor via `dir`) — `0001` `LXB_UNICODE_NO_NFC`: the URL
   host converter skips the Unicode NFC pass, dropping the ~690 KB normalization
