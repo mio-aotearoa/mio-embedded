@@ -415,6 +415,12 @@
             pi32v2-llvm = pi32v2.pi32v2-llvm;
           };
 
+          zt706sFirmware = import ./firmware/zt706s/firmware.nix {
+            inherit pkgs thirdParty;
+            src = ./.;
+            patches = ./patches;
+          };
+
           sloopBuilder = pkgs.writeShellApplication {
             name = "sloop-build";
             runtimeInputs = [
@@ -461,6 +467,7 @@
           pi32v2-toolchain = pi32v2.pi32v2-toolchain;
           sloop-firmware = sloopFirmware;
           m-bootloader = mBootloader;
+          zt706s-firmware = zt706sFirmware;
         }
       );
 
