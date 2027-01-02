@@ -90,8 +90,9 @@ Do not land pure formatting-only diffs in patches.
   `components/` and absolute `SDKCONFIG_DEFAULTS`; `0002` the AirDrop boot
   window for the exclusive `switch` build; `0003` always-on concurrent Wi‑Fi +
   AirDrop service on ch6 (`airdrop_bridge_start_coex`, `/api/airdrop` status,
-  403 for web UI over `awdl0`, transfer-aware sleep/rotation, clean stop before
-  deep sleep); `0004` `ruview_sense` component and `/api/ruview` endpoint.
+  403 for web UI over `awdl0`, ch6 20 MHz note and scan channel in the setup
+  hotspot UI, transfer-aware sleep/rotation, clean stop before deep sleep);
+  `0004` `ruview_sense` component and `/api/ruview` endpoint.
 * **ESP32Drop** — `0001` borrow live STA driver on ch6 for concurrent coex,
   interface-scoped `:8770` bind, clean shutdown/re-attach.
 * **esp-wifi-hal** / **FoA** — `0001` ESP32-S3 support.

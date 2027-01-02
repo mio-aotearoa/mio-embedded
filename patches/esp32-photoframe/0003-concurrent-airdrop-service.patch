@@ -206,3 +206,83 @@ index 97a6807..fb9d627 100644
      if (s_before_sleep) {
          s_before_sleep();
      }
+diff --git a/main/wifi_provisioning.c b/main/wifi_provisioning.c
+index f5589e6..ff2a093 100644
+--- a/main/wifi_provisioning.c
++++ b/main/wifi_provisioning.c
+@@ -1,4 +1,5 @@
+ #include "wifi_provisioning.h"
++#include "airdrop_bridge.h"
+ 
+ #include <string.h>
+ 
+@@ -262,6 +263,7 @@ static char *scan_json(void)
+         }
+         cJSON_AddStringToObject(ap, "ssid", (const char *) ap_records[i].ssid);
+         cJSON_AddNumberToObject(ap, "rssi", ap_records[i].rssi);
++        cJSON_AddNumberToObject(ap, "channel", ap_records[i].primary);
+         cJSON_AddStringToObject(ap, "auth", auth_mode_str(ap_records[i].authmode));
+         cJSON_AddItemToArray(list, ap);
+     }
+@@ -340,6 +342,9 @@ static char *info_json(void)
+     cJSON_AddStringToObject(info, "timezone", config_manager_get_timezone());
+     cJSON_AddStringToObject(info, "wifi_bands", WIFI_STATION_BANDS);
+     cJSON_AddStringToObject(info, "wifi_mode", wifi_mode_name(config_manager_get_wifi_op_mode()));
++#if CONFIG_AIRDROP_COEX
++    cJSON_AddNumberToObject(info, "airdrop_coex_channel", AIRDROP_COEX_CHANNEL);
++#endif
+     // The hotspot a phone joined by hand (iOS) can't name: tells hotspot frames apart
+     cJSON_AddStringToObject(info, "hotspot_ssid", get_setup_ap_ssid());
+     char *json = cJSON_PrintUnformatted(info);
+diff --git a/webapp/src/components/WifiNetworkPicker.vue b/webapp/src/components/WifiNetworkPicker.vue
+index f9a0a32..a74398e 100644
+--- a/webapp/src/components/WifiNetworkPicker.vue
++++ b/webapp/src/components/WifiNetworkPicker.vue
+@@ -41,7 +41,7 @@ async function scanNetworks() {
+       const data = await response.json();
+       networks.value = data.map((n) => ({
+         title: n.ssid,
+-        subtitle: `${n.rssi} dBm · ${n.auth}`,
++        subtitle: n.channel ? `${n.rssi} dBm · ch ${n.channel} · ${n.auth}` : `${n.rssi} dBm · ${n.auth}`,
+         value: n.ssid,
+         rssi: n.rssi,
+         iconPath: signalIcon(n.rssi),
+diff --git a/webapp/src/views/ProvisionPage.vue b/webapp/src/views/ProvisionPage.vue
+index 2e74b25..5dc91c6 100644
+--- a/webapp/src/views/ProvisionPage.vue
++++ b/webapp/src/views/ProvisionPage.vue
+@@ -16,6 +16,7 @@ const ICON_PATHS = {
+ const mode = ref("sta");
+ const ssid = ref("");
+ const wifiBands = ref("");
++const airdropCoexChannel = ref(0);
+ const password = ref("");
+ const deviceName = ref("PhotoFrame");
+ const showPassword = ref(false);
+@@ -43,6 +44,7 @@ async function loadCurrentSettings() {
+     if (!response.ok) return;
+     const info = await response.json();
+     wifiBands.value = info.wifi_bands || "";
++    airdropCoexChannel.value = info.airdrop_coex_channel || 0;
+     if (info.timezone === "UTC0") timezone.value = ruleForZone(browserTimeZone()) || "";
+     if (info.device_name) deviceName.value = info.device_name;
+     if (info.ip_mode === "static") {
+@@ -192,6 +194,18 @@ async function submitForm() {
+             Scheduled rotation uses the photos stored on the frame.
+           </p>
+ 
++          <v-alert
++            v-if="mode === 'sta' && airdropCoexChannel"
++            type="info"
++            variant="tonal"
++            density="compact"
++            class="mb-4"
++            :icon="false"
++          >
++            For simultaneous AirDrop + Wi-Fi, set your 2.4 GHz router to channel
++            {{ airdropCoexChannel }} (20 MHz).
++          </v-alert>
++
+           <WifiNetworkPicker
+             v-if="mode === 'sta'"
+             v-model="ssid"
