@@ -64,7 +64,7 @@ def check_assets():
         )
 
 
-def build_variant(name, build_dir):
+def build_variant(name, build_dir, version=None):
     fragment = ROOT / "firmware" / "reterminal-e1002" / IDF_VARIANTS[name]
     out = Path(build_dir).resolve() / f"e1002-{name}"
     out.mkdir(parents=True, exist_ok=True)
@@ -77,7 +77,7 @@ def build_variant(name, build_dir):
             fragment,
         )
     )
-    version = f"airdrop-{name}"
+    fw_version = version or f"airdrop-{name}"
     run(
         [
             "idf.py",
@@ -86,7 +86,8 @@ def build_variant(name, build_dir):
             "-D", "IDF_TARGET=esp32s3",
             "-D", f"SDKCONFIG_DEFAULTS={defaults}",
             "-D", f"SDKCONFIG={out / 'sdkconfig'}",
-            "-D", f"FIRMWARE_VERSION={version}",
+            "-D", f"FIRMWARE_VERSION={fw_version}",
+            "-D", f"PROJECT_VER={fw_version}",
             "build",
         ]
     )
@@ -197,6 +198,8 @@ def main():
     parser.add_argument("--build-dir", default=str(ROOT / "build"))
     parser.add_argument("--skip-assets", action="store_true",
                         help="Reuse generated webapp and splash assets (IDF only)")
+    parser.add_argument("--version", default=None,
+                        help="Override embedded firmware version (e.g. v0.1.42 for OTA releases)")
     args = parser.parse_args()
 
     variant = resolve_variant(args.variant)
@@ -207,7 +210,7 @@ def main():
     if idf_names:
         prepare_idf(args.skip_assets)
         for name in idf_names:
-            bin_path = build_variant(name, args.build_dir)
+            bin_path = build_variant(name, args.build_dir, version=args.version)
             merged = package_variant(name, bin_path)
             print(f"{name}: {merged} ({merged.stat().st_size} bytes; flash at 0x0)", flush=True)
 

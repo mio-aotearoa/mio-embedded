@@ -1,8 +1,39 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2fe031d..701c4c3 100644
+index 2fe031d..febea3f 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -37,12 +37,20 @@ add_compile_definitions(FIRMWARE_VERSION="${FIRMWARE_VERSION}")
+@@ -7,14 +7,22 @@ if(NOT PYTHON)
+     set(PYTHON python3)
+ endif()
+ 
+-# Get version from centralized script
+-execute_process(
+-    COMMAND ${PYTHON} ${CMAKE_SOURCE_DIR}/scripts/get_version.py --type auto
+-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+-    OUTPUT_VARIABLE PROJECT_VER
+-    OUTPUT_STRIP_TRAILING_WHITESPACE
+-    ERROR_QUIET
+-)
++# Allow caller-supplied FIRMWARE_VERSION / PROJECT_VER to set the ESP-IDF app
++# descriptor version (read by esp_app_get_description()->version and OTA).
++if(DEFINED FIRMWARE_VERSION AND NOT DEFINED PROJECT_VER)
++    set(PROJECT_VER "${FIRMWARE_VERSION}")
++endif()
++
++# Get version from centralized script when not supplied by the caller
++if(NOT DEFINED PROJECT_VER)
++    execute_process(
++        COMMAND ${PYTHON} ${CMAKE_SOURCE_DIR}/scripts/get_version.py --type auto
++        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
++        OUTPUT_VARIABLE PROJECT_VER
++        OUTPUT_STRIP_TRAILING_WHITESPACE
++        ERROR_QUIET
++    )
++endif()
+ 
+ # Fallback if script fails
+ if(NOT PROJECT_VER)
+@@ -37,12 +45,20 @@ add_compile_definitions(FIRMWARE_VERSION="${FIRMWARE_VERSION}")
  set(_config_files "")
  if(DEFINED SDKCONFIG_DEFAULTS)
      foreach(_f ${SDKCONFIG_DEFAULTS})
@@ -25,7 +56,7 @@ index 2fe031d..701c4c3 100644
      list(APPEND _config_files ${CMAKE_SOURCE_DIR}/sdkconfig)
  endif()
  
-@@ -53,5 +61,9 @@ execute_process(
+@@ -53,5 +69,9 @@ execute_process(
      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
  )
  

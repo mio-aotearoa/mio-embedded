@@ -1,0 +1,146 @@
+name: E1002 PhotoFrame release
+
+# Builds the concurrent Wi-Fi + AirDrop reTerminal E1002 main firmware (`coex`)
+# and publishes an OTA-compatible GitHub Release tagged `e1002-vX.Y.Z`.
+#
+# Releases are created with `--latest=false` so the repository's `latest`
+# release stays reserved for T-Deck card assets (.github/workflows/assets.yml).
+# Photoframe's OTA client queries `/releases?per_page=10`, selects the newest
+# release carrying `esp32-photoframe-seeedstudio_reterminal_e1002.bin`, and
+# strips the `e1002-` tag prefix when comparing versions.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'components/airdrop_bridge/**'
+      - 'components/esp32drop_compat/**'
+      - 'components/ruview_sense/**'
+      - 'firmware/reterminal-e1002/**'
+      - 'patches/esp32-photoframe/**'
+      - 'patches/ESP32Drop/**'
+      - 'patches/RuView/**'
+      - 'flake.lock'
+      - '.github/workflows/e1002-release.yml'
+    tags:
+      - 'e1002-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional SemVer override (e.g. v0.2.0; default v0.1.<run_number>)'
+        required: false
+        default: ''
+
+concurrency:
+  group: e1002-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: build and publish E1002 firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Sync third_party and apply patches
+        run: |
+          ./scripts/patches.sh sync
+          ./scripts/patches.sh apply esp32-photoframe ESP32Drop RuView
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install splash screen dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          python3 -m venv .toolchains/py
+          .toolchains/py/bin/pip install qrcode pillow
+
+      - name: Build webapp and splash assets
+        run: |
+          cd third_party/esp32-photoframe
+          ../../.toolchains/py/bin/python build.py \
+            --board seeedstudio_reterminal_e1002 \
+            --step webapp --step splash
+
+      - name: Determine release version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.version }}" ]; then
+            ver="${{ inputs.version }}"
+            [[ "$ver" == v* ]] || ver="v${ver}"
+            tag="e1002-${ver}"
+          elif [[ "${{ github.ref }}" == refs/tags/e1002-v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            ver="${tag#e1002-}"
+          else
+            ver="v0.1.${GITHUB_RUN_NUMBER}"
+            tag="e1002-${ver}"
+          fi
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Building E1002 release ${tag} (embedded version ${ver})"
+
+      - name: Build E1002 main firmware (ESP-IDF v6.0.3)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.0.3
+          target: esp32s3
+          command: |
+            set -euo pipefail
+            git config --global --add safe.directory '*'
+            python3 firmware/reterminal-e1002/build.py main \
+              --skip-assets \
+              --version "${{ steps.ver.outputs.version }}"
+            chmod -R a+rX build/e1002-coex
+
+      - name: Stage release artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p out/e1002
+          cp build/e1002-coex/esp32-photoframe.bin \
+            out/e1002/esp32-photoframe-seeedstudio_reterminal_e1002.bin
+          cp build/e1002-coex/firmware.bin \
+            out/e1002/e1002-coex-firmware.bin
+          cp build/e1002-coex/firmware-manifest.json \
+            out/e1002/firmware-manifest.json
+          ls -lh out/e1002/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e1002-firmware-${{ steps.ver.outputs.version }}
+          path: out/e1002/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (without overriding latest assets release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes="$(printf '%s\n\n%s\n%s\n' \
+            "reTerminal E1002 main firmware (${VERSION}, commit ${GITHUB_SHA:0:12}) — concurrent Wi-Fi + AirDrop on 2.4 GHz channel 6 (20 MHz)." \
+            "- **OTA app image:** \`esp32-photoframe-seeedstudio_reterminal_e1002.bin\` (used automatically by the frame's OTA updater and manual web-UI upload)" \
+            "- **Factory merged image (flash at 0x0):** \`e1002-coex-firmware.bin\`")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --latest=false --notes "$notes"
+            gh release upload "$TAG" out/e1002/* --clobber
+          else
+            gh release create "$TAG" out/e1002/* \
+              --latest=false \
+              --title "reTerminal E1002 ${VERSION}" \
+              --notes "$notes"
+          fi

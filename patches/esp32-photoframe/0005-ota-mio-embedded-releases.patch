@@ -1,0 +1,165 @@
+diff --git a/main/config.h b/main/config.h
+index f283c59..4b0cb27 100644
+--- a/main/config.h
++++ b/main/config.h
+@@ -250,8 +250,10 @@ typedef enum { SD_ROTATION_RANDOM = 0, SD_ROTATION_SEQUENTIAL = 1 } sd_rotation_
+ // Config sync
+ #define NVS_CONFIG_LAST_UPDATED_KEY "cfg_updated"
+ 
+-// OTA Configuration
+-#define GITHUB_API_URL "https://api.github.com/repos/aitjcize/esp32-photoframe/releases/latest"
++// OTA Configuration: query our monorepo's releases list (newest first) and
++// pick the latest release carrying this board's OTA binary, so the repo's
++// "latest" release stays reserved for T-Deck card assets.
++#define GITHUB_API_URL "https://api.github.com/repos/mio-aotearoa/mio-embedded/releases?per_page=10"
+ // Automatic updates (auto_update setting) skip a frame on battery below this
+ // voltage and retry at the next daily check. Voltage, not percentage: the
+ // percentage some boards report is unreliable. For a LiPo cell; a board with
+diff --git a/main/ota_policy.c b/main/ota_policy.c
+index d7948d2..ed4cba1 100644
+--- a/main/ota_policy.c
++++ b/main/ota_policy.c
+@@ -58,57 +58,85 @@ bool ota_image_matches(const char *project, const char *version, const char *exp
+     return !strncmp(project, expected_project, 32) && !strncmp(version, expected_version, 32);
+ }
+ 
+-bool ota_release_parse(const char *json_text, const char *board_name, char *latest_version,
+-                       size_t version_len, char *download_url, size_t url_len)
++static bool parse_one_release(const cJSON *rel, const char *target_binary, char *latest_version,
++                              size_t version_len, char *download_url, size_t url_len)
+ {
+-    cJSON *json = cJSON_Parse(json_text);
+-    if (json == NULL) {
+-        ESP_LOGE(TAG, "Failed to parse JSON response");
++    if (!cJSON_IsObject(rel)) {
++        return false;
++    }
++    const cJSON *draft = cJSON_GetObjectItem(rel, "draft");
++    if (cJSON_IsTrue(draft)) {
++        return false;
++    }
++    const cJSON *prerelease = cJSON_GetObjectItem(rel, "prerelease");
++    if (cJSON_IsTrue(prerelease)) {
+         return false;
+     }
+ 
+-    cJSON *tag_name = cJSON_GetObjectItem(json, "tag_name");
++    const cJSON *tag_name = cJSON_GetObjectItem(rel, "tag_name");
+     if (tag_name == NULL || !cJSON_IsString(tag_name)) {
+-        ESP_LOGE(TAG, "tag_name not found in response");
+-        cJSON_Delete(json);
+         return false;
+     }
+ 
+-    snprintf(latest_version, version_len, "%s", tag_name->valuestring);
+-
+-    cJSON *assets = cJSON_GetObjectItem(json, "assets");
++    const cJSON *assets = cJSON_GetObjectItem(rel, "assets");
+     if (assets == NULL || !cJSON_IsArray(assets)) {
+-        ESP_LOGE(TAG, "assets not found in response");
+-        cJSON_Delete(json);
+         return false;
+     }
+ 
+-    bool found_binary = false;
+-    cJSON *asset = NULL;
++    const cJSON *asset = NULL;
++    cJSON_ArrayForEach(asset, assets)
++    {
++        const cJSON *name = cJSON_GetObjectItem(asset, "name");
++        if (name && cJSON_IsString(name) && strcmp(name->valuestring, target_binary) == 0) {
++            const cJSON *browser_download_url = cJSON_GetObjectItem(asset, "browser_download_url");
++            // Only https:// (plain http would carry firmware without TLS), and only an
++            // address that fits the buffer (a cut-off one downloads nothing sensible)
++            if (browser_download_url && cJSON_IsString(browser_download_url) &&
++                strncmp(browser_download_url->valuestring, "https://", 8) == 0 &&
++                strlen(browser_download_url->valuestring) < url_len) {
++                // Monorepo releases prefix E1002 tags as "e1002-vX.Y.Z"; strip the
++                // prefix so version_compare() matches the embedded "vX.Y.Z".
++                const char *ver = tag_name->valuestring;
++                if (strncmp(ver, "e1002-", 6) == 0) {
++                    ver += 6;
++                }
++                snprintf(latest_version, version_len, "%s", ver);
++                snprintf(download_url, url_len, "%s", browser_download_url->valuestring);
++                ESP_LOGI(TAG, "Found firmware binary: %s (%s)", name->valuestring, latest_version);
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
++bool ota_release_parse(const char *json_text, const char *board_name, char *latest_version,
++                       size_t version_len, char *download_url, size_t url_len)
++{
++    cJSON *json = cJSON_Parse(json_text);
++    if (json == NULL) {
++        ESP_LOGE(TAG, "Failed to parse JSON response");
++        return false;
++    }
+ 
+     char target_binary[64];
+     snprintf(target_binary, sizeof(target_binary), "esp32-photoframe-%s.bin", board_name);
+     ESP_LOGI(TAG, "Searching for board-specific OTA binary: %s", target_binary);
+ 
+-    cJSON_ArrayForEach(asset, assets)
+-    {
+-        cJSON *name = cJSON_GetObjectItem(asset, "name");
+-        if (name && cJSON_IsString(name)) {
+-            const char *asset_name = name->valuestring;
+-            if (strcmp(asset_name, target_binary) == 0) {
+-                cJSON *browser_download_url = cJSON_GetObjectItem(asset, "browser_download_url");
+-                // Only https:// (plain http would carry firmware without TLS), and only an
+-                // address that fits the buffer (a cut-off one downloads nothing sensible)
+-                if (browser_download_url && cJSON_IsString(browser_download_url) &&
+-                    strncmp(browser_download_url->valuestring, "https://", 8) == 0 &&
+-                    strlen(browser_download_url->valuestring) < url_len) {
+-                    snprintf(download_url, url_len, "%s", browser_download_url->valuestring);
+-                    found_binary = true;
+-                    ESP_LOGI(TAG, "Found firmware binary: %s", asset_name);
+-                    break;
+-                }
++    bool found_binary = false;
++    if (cJSON_IsArray(json)) {
++        const cJSON *rel = NULL;
++        cJSON_ArrayForEach(rel, json)
++        {
++            if (parse_one_release(rel, target_binary, latest_version, version_len, download_url,
++                                  url_len)) {
++                found_binary = true;
++                break;
+             }
+         }
++    } else {
++        found_binary = parse_one_release(json, target_binary, latest_version, version_len,
++                                         download_url, url_len);
+     }
+ 
+     cJSON_Delete(json);
+diff --git a/main/ota_policy.h b/main/ota_policy.h
+index d7f57bb..f1a6338 100644
+--- a/main/ota_policy.h
++++ b/main/ota_policy.h
+@@ -49,7 +49,7 @@ bool ota_release_parse(const char *json, const char *board_name, char *version,
+ 
+ // The web flasher's Dev manifest contains several flash parts. OTA can
+ // install only this board's application at the project's fixed app offset.
+-#define OTA_PAGES_URL "https://aitjcize.github.io/esp32-photoframe/"
++#define OTA_PAGES_URL "https://mio-aotearoa.github.io/mio-embedded/"
+ bool ota_dev_parse(const char *json, const char *board, char *version, size_t version_len,
+                    char *url, size_t url_len);
+ 
+diff --git a/webapp/src/components/OtaUpdate.vue b/webapp/src/components/OtaUpdate.vue
+index c00b16e..15418ba 100644
+--- a/webapp/src/components/OtaUpdate.vue
++++ b/webapp/src/components/OtaUpdate.vue
+@@ -385,7 +385,7 @@ onUnmounted(() => {
+       <div v-if="showUpload" class="mt-4">
+         <p class="text-body-2 mb-2">
+           Download <code>{{ firmwareFileName }}</code> from a
+-          <a href="https://github.com/aitjcize/esp32-photoframe/releases" target="_blank"
++          <a href="https://github.com/mio-aotearoa/mio-embedded/releases" target="_blank"
+             >release</a
+           >
+           (not the merged file), choose it here and install. The frame restarts into it, and goes
