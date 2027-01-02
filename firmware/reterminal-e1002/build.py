@@ -199,7 +199,7 @@ def main():
     parser.add_argument("--skip-assets", action="store_true",
                         help="Reuse generated webapp and splash assets (IDF only)")
     parser.add_argument("--version", default=None,
-                        help="Override embedded firmware version (e.g. v0.1.42 for OTA releases)")
+                        help="Override embedded firmware version (e.g. v2027.0102.0934 for OTA releases)")
     args = parser.parse_args()
 
     variant = resolve_variant(args.variant)

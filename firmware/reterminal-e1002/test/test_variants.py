@@ -344,10 +344,10 @@ int main() {
         self.assertNotIn("aitjcize/esp32-photoframe/releases", ota_vue)
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "run") as run:
-            build.build_variant("coex", tmp, version="v0.1.42")
+            build.build_variant("coex", tmp, version="v2027.0102.0934")
             cmd = run.call_args_list[0].args[0]
-            self.assertIn("FIRMWARE_VERSION=v0.1.42", cmd)
-            self.assertIn("PROJECT_VER=v0.1.42", cmd)
+            self.assertIn("FIRMWARE_VERSION=v2027.0102.0934", cmd)
+            self.assertIn("PROJECT_VER=v2027.0102.0934", cmd)
 
         # Compile and run the real patched ota_release_parse() against a minimal
         # cJSON stub to verify monorepo array parsing and e1002- prefix stripping.
@@ -409,10 +409,10 @@ int main() {
   cJSON r2{cJSON::OBJ, "", "", false, &r2_tag};
 
   cJSON a3_name{cJSON::STR, "name", "esp32-photoframe-seeedstudio_reterminal_e1002.bin"};
-  cJSON a3_url{cJSON::STR, "browser_download_url", "https://github.com/mio-aotearoa/mio-embedded/releases/download/e1002-v0.1.42/esp32-photoframe-seeedstudio_reterminal_e1002.bin"};
+  cJSON a3_url{cJSON::STR, "browser_download_url", "https://github.com/mio-aotearoa/mio-embedded/releases/download/e1002-v2027.0102.0934/esp32-photoframe-seeedstudio_reterminal_e1002.bin"};
   a3_name.next = &a3_url;
   cJSON a3{cJSON::OBJ, "", "", false, &a3_name};
-  cJSON r3_tag{cJSON::STR, "tag_name", "e1002-v0.1.42"};
+  cJSON r3_tag{cJSON::STR, "tag_name", "e1002-v2027.0102.0934"};
   cJSON r3_assets{cJSON::ARR, "assets", "", false, &a3};
   r3_tag.next = &r3_assets;
   cJSON r3{cJSON::OBJ, "", "", false, &r3_tag};
@@ -423,8 +423,8 @@ int main() {
 
   char ver[32] = {}, url[256] = {};
   assert(ota_release_parse("{}", "seeedstudio_reterminal_e1002", ver, sizeof(ver), url, sizeof(url)));
-  assert(strcmp(ver, "v0.1.42") == 0);
-  assert(strstr(url, "e1002-v0.1.42/esp32-photoframe-seeedstudio_reterminal_e1002.bin") != nullptr);
+  assert(strcmp(ver, "v2027.0102.0934") == 0);
+  assert(strstr(url, "e1002-v2027.0102.0934/esp32-photoframe-seeedstudio_reterminal_e1002.bin") != nullptr);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:

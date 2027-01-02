@@ -1,7 +1,8 @@
 name: E1002 PhotoFrame release
 
 # Builds the concurrent Wi-Fi + AirDrop reTerminal E1002 main firmware (`coex`)
-# and publishes an OTA-compatible GitHub Release tagged `e1002-vX.Y.Z`.
+# and publishes an OTA-compatible GitHub Release tagged `e1002-vYYYY.MMDD.HHMM`
+# (UTC date/time so `version_compare`'s `%d.%d.%d` parser orders builds in time).
 #
 # Releases are created with `--latest=false` so the repository's `latest`
 # release stays reserved for T-Deck card assets (.github/workflows/assets.yml).
@@ -27,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Optional SemVer override (e.g. v0.2.0; default v0.1.<run_number>)'
+        description: 'Optional version override (e.g. v2027.0102.0934; default UTC vYYYY.MMDD.HHMM)'
         required: false
         default: ''
 
@@ -86,7 +87,7 @@ jobs:
             tag="${GITHUB_REF_NAME}"
             ver="${tag#e1002-}"
           else
-            ver="v0.1.${GITHUB_RUN_NUMBER}"
+            ver="$(date -u +v%Y.%m%d.%H%M)"
             tag="e1002-${ver}"
           fi
           echo "version=${ver}" >> "$GITHUB_OUTPUT"

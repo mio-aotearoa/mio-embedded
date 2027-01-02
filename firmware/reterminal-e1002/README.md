@@ -113,8 +113,8 @@ Each `build/e1002-{coex,switch}/` contains:
 [`.github/workflows/e1002-release.yml`](../../.github/workflows/e1002-release.yml)
 builds the `main` (`coex`) firmware on pushes to `main` touching E1002 files,
 on `e1002-v*` tags, or via manual `workflow_dispatch`, and publishes a GitHub
-Release tagged `e1002-vX.Y.Z` (with `--latest=false` so the repository's
-`latest` release stays reserved for T-Deck card assets). Photoframe's OTA
+Release tagged `e1002-vYYYY.MMDD.HHMM` (UTC date/time, with `--latest=false`
+so the repository's `latest` release stays reserved for T-Deck card assets). Photoframe's OTA
 updater points at `mio-aotearoa/mio-embedded` (`0005-ota-mio-embedded-releases.patch`)
 and installs `esp32-photoframe-seeedstudio_reterminal_e1002.bin` from the newest
 `e1002-v*` release automatically.
