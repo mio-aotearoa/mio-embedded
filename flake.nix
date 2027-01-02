@@ -428,6 +428,19 @@
             patches = ./patches;
           };
 
+          e1002Firmware =
+            variant:
+            import ./firmware/reterminal-e1002/firmware.nix {
+              inherit pkgs variant;
+              src = ./.;
+              patches = ./patches;
+              sources = {
+                inherit esp32-photoframe;
+                ESP32Drop = esp32-drop;
+                RuView = ruview;
+              };
+            };
+
           sloopBuilder = pkgs.writeShellApplication {
             name = "sloop-build";
             runtimeInputs = [
@@ -476,6 +489,8 @@
           sloop-firmware = sloopFirmware;
           m-bootloader = mBootloader;
           zt706s-firmware = zt706sFirmware;
+          e1002-firmware = e1002Firmware "coex";
+          e1002-switch-firmware = e1002Firmware "switch";
         }
       );
 

@@ -117,7 +117,13 @@ the 283 KB sample ROM stay out of the image.
   plus pinned sources, patches, Duktape and the SLOOP tables).
 * `nix run .#firmware` — sync `third_party/` from `flake.lock`, apply patches,
   `pio run` in the checkout (needs network for the PlatformIO cache in `.platformio/`).
-* E1002: IDF export + `firmware/reterminal-e1002/build.sh`.
+* On `x86_64-linux`, `nix build .#e1002-firmware` builds the E1002 image for
+  concurrent Wi-Fi and AirDrop in the Nix sandbox. Use
+  `nix build .#e1002-switch-firmware` for the dedicated AirDrop boot window.
+  The output contains `firmware.bin` for flashing at `0x0`,
+  `esp32-photoframe.bin` for OTA, and
+  `firmware-manifest.json` with sizes and checksums. The checkout build uses
+  ESP-IDF and `firmware/reterminal-e1002/build.sh`.
 * ZT706S: `nix develop -c firmware/zt706s/build.sh` (PlatformIO cache in
   `.platformio/`).
 * FM-1: `nix build .#sloop-firmware` builds the firmware in the Nix sandbox
