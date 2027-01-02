@@ -165,11 +165,15 @@ fi
 # there (build/ is scratch)
 mkdir -p "$SRC/build/amb"
 cp "$AMB_SRC/app/dsp/amb.c" "$AMB_SRC/app/dsp/amb.h" "$BASE_SRC/include/fastmath.h" "$SRC/build/amb/"
+cp "$BASE_SRC/device/boot_upkr.h" "$BASE_SRC/tools/boot_pack.py" "$SRC/build/amb/"
 # the upstream AMB-1 app, project and UI, plus SLOOP's thin platform shim
 cp "$AMB_SRC/app/app.c" "$AMB_SRC/app/app.h" "$AMB_SRC/app/project.c" "$AMB_SRC/app/ui.c" "$SRC/build/amb/"
 cp "$ROOT/firmware/sloop-fm1/amb_plat.h" "$SRC/build/amb/plat.h"
 cp "$ROOT/firmware/sloop-fm1/amb_app.c" "$SRC/build/amb/amb_app.c"
 export SLOOP_EXTRA_FONTS="$BASE_SRC/assets/fonts"
+if [ -z "${UPKR:-}" ] && command -v upkr >/dev/null 2>&1; then
+    export UPKR="$(command -v upkr)"
+fi
 echo "==> AMB-1: third_party/fm1-amb (MPL-2.0), staged in build/amb"
 
 echo "==> building in $SRC"

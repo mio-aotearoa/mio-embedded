@@ -61,9 +61,12 @@ How the two fit in one image (numbers from the build):
   `--gc-sections`, `--icf=safe`, merge-functions, and the machine outliner when
   linking with `ld.lld`), with zero-loss table reductions in `0003` (pooled drum
   kit recipes, unpadded ASCII+`Ü` BDF fonts, long-run splash RLE, parallel icon
-  maps, `uint16_t` `LFO_HZ_X100`). AMB-1 is compiled separately with the AC79
-  float unit (`-mfprev1`, `amb.o` at `-Os`). The image is 563,900 B, inside the
-  581,564 B XIP region (17.2 KB free).
+  maps, `uint16_t` `LFO_HZ_X100`) and UPKR boot-packing in `0004` (`.ram_text` +
+  `.c1_text` + `.data` 6,204 B → 1,528 B and boot splash 2,936 B RLE → 1,267 B,
+  decompressed at boot via `fm1-base`'s `boot_upkr.h` using `.pool` as scratch).
+  AMB-1 is compiled separately with the AC79 float unit (`-mfprev1`, `amb.o` at
+  `-Os`). The image is 558,044 B, inside the 581,564 B XIP region (23.0 KB
+  free).
 * **RAM.** AMB-1's statics add to SLOOP's (with its 3 KB render mix buffers
   moved to `.ambpool`): 93,764 B of 98,304 B.
 * **Pool.** AMB-1's 266 KB of working buffers (`.ambpool`) sit on SLOOP's
@@ -103,9 +106,10 @@ the merged firmware.
 
 Patch series: `patches/fm1-amb/0001` (pool section name), `patches/fm1-amb/0002`
 (UI pixel blend bridge), and `patches/sloop-fm1-amb/` (`0001` `-Oz`, AMB build
-and memory/canvas layout, `0002` the AMB-1 instrument host and hooks). The build
-wrapper applies both series and stages the upstream files and platform shim in
-`build/amb`.
+and memory/canvas layout, `0002` the AMB-1 instrument host and hooks, `0003`
+zero-loss flash reductions, `0004` UPKR boot-pack of `.ram_text`/`.c1_text`/`.data`
+and boot splash). The build wrapper applies both series and stages the upstream
+files, platform shim, and `fm1-base` UPKR decoder in `build/amb`.
 
 ## Install
 

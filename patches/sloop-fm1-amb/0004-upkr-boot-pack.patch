@@ -1,0 +1,356 @@
+diff --git a/firmware/app.ld b/firmware/app.ld
+index dc1477b..4b74864 100644
+--- a/firmware/app.ld
++++ b/firmware/app.ld
+@@ -13,7 +13,7 @@
+  * 0x01C7FD50.. is reserved: boot_info, boot-state mailbox, vector table. */
+ MEMORY
+ {
+-    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
++    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x9DFBC   /* the app slot (0x8DFBC) + room before boot_pack; build.py checks APP_SLOT */
+     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x7F00
+     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
+     POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x54000
+@@ -24,6 +24,7 @@ SECTIONS
+     .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
+     .ram_text : { _rt_start = .; KEEP(*(.ram_text*)) . = ALIGN(4); } > RAMTEXT AT > XIP
+     _rt_load = LOADADDR(.ram_text);
++    _app_xip_end = ORIGIN(XIP) + 0x8DFBC;
+     .c1_text : { _c1_start = .; KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .; } > RAMTEXT AT > XIP
+     _c1_load = LOADADDR(.c1_text);
+     _rt_end = _c1_end;                  /* the guard's RAM code window covers both (fm1_cpu1.h) */
+diff --git a/firmware/src/felucca.c b/firmware/src/felucca.c
+index ca79c93..04ce7d6 100644
+--- a/firmware/src/felucca.c
++++ b/firmware/src/felucca.c
+@@ -205,5 +205,11 @@ static void ota_commit(const uint8_t *parm)
+ #if FELUCCA_OTA
+ #include "recovery.c"        /* early, polled USB updater; no synth or settings */
+ #endif
++#ifndef FELUCCA_BOOT_UPKR
++#define FELUCCA_BOOT_UPKR 0  /* 1 when build.py packs .ram_text/.c1_text/.data and splash with UPKR */
++#endif
++#if FELUCCA_BOOT_UPKR
++#include "boot_upkr.h"       /* staged from third_party/fm1-base/device/boot_upkr.h */
++#endif
+ #include "splash.c"          /* SLOOP boot logo (build/gen/sloop_logo.h) */
+ #include "main.c"
+diff --git a/firmware/src/main.c b/firmware/src/main.c
+index 326b112..bbebedf 100644
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -9,6 +9,22 @@ extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end
+ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
+ extern uint32_t _c1_start[], _c1_end[], _c1_load[];
+ extern uint32_t _lr_start[], _lr_end[];
++#if FELUCCA_BOOT_UPKR
++extern uint8_t _app_xip_end[];
++UI_SMALL static __attribute__((noinline)) const uint32_t *boot_image(const uint32_t *rec, uint32_t *start, uint32_t *end)
++{
++    uint32_t bytes = (uint32_t)((uintptr_t)end - (uintptr_t)start), packed;
++    if ((uintptr_t)(rec + 4) > (uintptr_t)_app_xip_end || rec[2] != bytes)
++        fm1_enter_uboot();
++    packed = rec[1];
++    if (packed > (uintptr_t)_app_xip_end - (uintptr_t)(rec + 4))
++        fm1_enter_uboot();
++    if (rec[0] != BOOT_UPKR_MAGIC ||
++        !boot_upkr((uint8_t *)start, bytes, (const uint8_t *)(rec + 4), packed, (uint8_t *)_pool_start, rec[3]))
++        fm1_enter_uboot();
++    return rec + 4 + (packed + 3u) / 4u;
++}
++#endif
+ 
+ /* .lowram (app.ld): the SRAM between the second core's loop and the boot status words at 0x01C07F00, which no
+  * FM-1 firmware had used before (Felucca's map keeps it for RAM-run debug, which SLOOP has no build for). It holds
+@@ -421,7 +437,7 @@ UI_SMALL static void fm1_main(void)
+ 
+ UI_SMALL void fm1_cstart(void)
+ {
+-    uint32_t *s, *d, p3, src, wdt, boot_mode;
++    uint32_t *d, p3, src, wdt, boot_mode;
+     fm1_cpu1_halt();                            /* (2.8.3, X0X 20353c9) a second core left running by the reset would
+                                                  * read the RAM cleared below (fm1_sys.h: registers only) */
+     fm1_time_init();
+@@ -441,17 +457,29 @@ UI_SMALL void fm1_cstart(void)
+     fm1_irq_init();
+     for (d = _bss_start; d < _bss_end; d++)
+         *d = 0;
++#if FELUCCA_BOOT_UPKR
++    {
++        /* unpack .ram_text+.c1_text and .data using .pool as scratch before .pool is zeroed */
++        const uint32_t *at = boot_image(_rt_load, _rt_start, _rt_end);
++        (void)boot_image(at, _data_start, _data_end);
++    }
++#endif
+     for (d = _pool_start; d < _pool_end; d++)
+         *d = 0;
+     lowram_ok = lowram_test();                  /* .lowram proved and zeroed (app.ld) */
+     stack_paint(_ustack_lo, _ustack_top);       /* the stacks painted below their live frames (console: stack_free) */
+     stack_paint(_sstack_lo, _sstack_top);
+-    for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
+-        *d = *s;
+-    for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)
+-        *d = *s;                                /* flash driver code that must run from RAM */
+-    for (s = _c1_load, d = _c1_start; d < _c1_end; s++, d++)
+-        *d = *s;                                /* the second core's waiting loop (fm1_cpu1.h) */
++#if !FELUCCA_BOOT_UPKR
++    {
++        uint32_t *s;
++        for (s = _data_load, d = _data_start; d < _data_end; s++, d++)
++            *d = *s;
++        for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)
++            *d = *s;                            /* flash driver code that must run from RAM */
++        for (s = _c1_load, d = _c1_start; d < _c1_end; s++, d++)
++            *d = *s;                            /* the second core's waiting loop (fm1_cpu1.h) */
++    }
++#endif
+     fm1_mailbox_clear();
+     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+     fm1_boot.p3_rst = (uint8_t)p3;
+diff --git a/firmware/src/splash.c b/firmware/src/splash.c
+index a48db05..5f1770b 100644
+--- a/firmware/src/splash.c
++++ b/firmware/src/splash.c
+@@ -8,6 +8,9 @@
+                                  * less: tools/build.py builds so by itself when the flash is full) */
+ #define FELUCCA_LOGO_TEXT 0
+ #endif
++#ifndef FELUCCA_BOOT_UPKR
++#define FELUCCA_BOOT_UPKR 0
++#endif
+ #if FELUCCA_LOGO_TEXT
+ UI_SMALL static void sloop_logo_draw(uint32_t y0)
+ {
+@@ -32,6 +35,28 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
+ }
+ #else
+ #include "sloop_logo.h"
++#if FELUCCA_BOOT_UPKR && defined(SLOOP_SPLASH_UPKR_CRC)
++extern uint32_t _pool_start[];
++UI_SMALL static void sloop_logo_draw(uint32_t y0)
++{
++    enum { NRAW = SLOOP_SPLASH_W * SLOOP_SPLASH_H };
++    uint8_t *raw = (uint8_t *)_pool_start;
++    uint32_t r0;
++    if (boot_upkr(raw, NRAW, SLOOP_SPLASH_UPKR, sizeof SLOOP_SPLASH_UPKR, raw + NRAW, SLOOP_SPLASH_UPKR_CRC)) {
++        for (r0 = 0; r0 < SLOOP_SPLASH_H; r0 += 120u) {
++            uint32_t rows = SLOOP_SPLASH_H - r0 > 120u ? 120u : SLOOP_SPLASH_H - r0;
++            uint32_t i, n = rows * SLOOP_SPLASH_W;
++            const uint8_t *s = raw + r0 * SLOOP_SPLASH_W;
++            cv_begin(SLOOP_SPLASH_W, rows, C_BLACK);
++            for (i = 0; i < n; i++)
++                if (s[i])
++                    cv_px[i] = swap16(SLOOP_SPLASH_PAL[s[i]]);
++            cv_blit((240u - SLOOP_SPLASH_W) / 2u, y0 + r0);
++        }
++    }
++    memset(raw, 0, NRAW + BOOT_UPKR_PROBS);
++}
++#else
+ UI_SMALL static void sloop_logo_draw(uint32_t y0)
+ {
+     uint32_t r0;
+@@ -52,6 +77,7 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
+     }
+ }
+ #endif
++#endif
+ 
+ /* the boot screen: the logo, the version, where it comes from */
+ UI_SMALL static void sloop_splash(void)
+diff --git a/tools/build.py b/tools/build.py
+index 48770bc..affba43 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -102,17 +102,27 @@ def has_lld():
+         return False
+ 
+ 
++def use_upkr():
++    """True when UPKR and fm1-base's boot_upkr.h / boot_pack.py are staged in build/amb/."""
++    if os.environ.get("FELUCCA_BOOT_UPKR") == "0":
++        return False
++    return (bool(os.environ.get("UPKR")) and
++            (OUT / "amb" / "boot_upkr.h").exists() and
++            (OUT / "amb" / "boot_pack.py").exists())
++
++
+ def generate():
+     """generated headers (fonts, icons, tables, samples)"""
+     GEN.mkdir(parents=True, exist_ok=True)
+     tools = SRC / "tools"
++    logo_cmd = [tools / "gen_logo.py", "--upkr", GEN / "sloop_logo.h"] if use_upkr() else [tools / "gen_logo.py", GEN / "sloop_logo.h"]
+     cmds = [[tools / "gen_font.py", GEN / "felucca_font.h"],
+             [tools / "gen_icons.py", GEN / "felucca_icons.h"],
+             [tools / "gen_tables.py", GEN / "felucca_tables.h"],
+             [tools / "gen_samples.py", GEN / "felucca_samples.h"],
+             [tools / "gen_drumkits.py", GEN / "felucca_drumkits.h"],
+             [tools / "gen_fm6_patches.py", GEN / "felucca_fm6.h"],
+-            [tools / "gen_logo.py", GEN / "sloop_logo.h"]]
++            logo_cmd]
+     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True) for c in cmds]
+     failed = []
+@@ -188,6 +198,7 @@ def build_loader():
+ 
+ def build_app():
+     lld = has_lld()
++    upkr = use_upkr()
+     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
+     if lld:
+         flags.append("-flto")
+@@ -205,6 +216,10 @@ def build_app():
+         flags.append("-DFELUCCA_AMB=1")
+         flags.append('-DEN_POOL_SECTION=".ambpool"')
+         flags.append("-Ibuild/amb")
++    if upkr:
++        flags.append("-DFELUCCA_BOOT_UPKR=1")
++        if "-Ibuild/amb" not in flags:
++            flags.append("-Ibuild/amb")
+     tc_all(("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
+            ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
+            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
+@@ -238,18 +253,45 @@ def build_app():
+     def symv(name):
+         return int(re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M).group(1), 16)
+     img = bytearray((OUT / "text.bin").read_bytes())
+-    # .ram_text, .c1_text (the second core's loop) and .data follow .text at their load addresses, in
+-    # that order; main.c copies them by words at boot
+-    for sect, lname in (("ramtext.bin", "_rt_load"), ("c1text.bin", "_c1_load"), ("data.bin", "_data_load")):
+-        load = symv(lname)
+-        if load % 4:
+-            raise SystemExit(f"{lname} {load:#x} is not word aligned")
+-        blob = (OUT / sect).read_bytes() if (OUT / sect).exists() else b""
+-        if blob:
+-            if load - APP_XIP < len(img):
+-                raise SystemExit(f"{lname} overlaps the image")
+-            img += b"\xff" * (load - APP_XIP - len(img))
+-            img += blob
++    if upkr:
++        sys.path.insert(0, str(OUT / "amb"))
++        import boot_pack
++        rt_load = symv("_rt_load")
++        if rt_load % 4:
++            raise SystemExit(f"_rt_load {rt_load:#x} is not word aligned")
++        if rt_load - APP_XIP < len(img):
++            raise SystemExit("_rt_load overlaps the image")
++        img += b"\xff" * (rt_load - APP_XIP - len(img))
++        ramtext = (OUT / "ramtext.bin").read_bytes() if (OUT / "ramtext.bin").exists() else b""
++        c1text = (OUT / "c1text.bin").read_bytes() if (OUT / "c1text.bin").exists() else b""
++        data = (OUT / "data.bin").read_bytes() if (OUT / "data.bin").exists() else b""
++        rt_start, c1_start, rt_end = symv("_rt_start"), symv("_c1_start"), symv("_rt_end")
++        gap = c1_start - rt_start - len(ramtext)
++        if gap < 0:
++            raise SystemExit(f".ram_text ({len(ramtext)} B) overlaps .c1_text")
++        rt_blob = ramtext + b"\x00" * gap + c1text
++        rt_blob += b"\x00" * (rt_end - rt_start - len(rt_blob))
++        if len(rt_blob) != rt_end - rt_start:
++            raise SystemExit(".ram_text+.c1_text size mismatch")
++        data_len = symv("_data_end") - symv("_data_start")
++        if len(data) != data_len:
++            raise SystemExit(f".data size mismatch ({len(data)} != {data_len})")
++        packed = boot_pack.pack_images((rt_blob, data), upkr=True)
++        print(f"pack: .ram_text+.c1_text+.data {len(rt_blob) + len(data)} B -> {len(packed)} B UPKR")
++        img += packed
++    else:
++        # .ram_text, .c1_text (the second core's loop) and .data follow .text at their load addresses, in
++        # that order; main.c copies them by words at boot
++        for sect, lname in (("ramtext.bin", "_rt_load"), ("c1text.bin", "_c1_load"), ("data.bin", "_data_load")):
++            load = symv(lname)
++            if load % 4:
++                raise SystemExit(f"{lname} {load:#x} is not word aligned")
++            blob = (OUT / sect).read_bytes() if (OUT / sect).exists() else b""
++            if blob:
++                if load - APP_XIP < len(img):
++                    raise SystemExit(f"{lname} overlaps the image")
++                img += b"\xff" * (load - APP_XIP - len(img))
++                img += blob
+     img += b"\xff" * (-len(img) % 4)
+     (OUT / "felucca.bin").write_bytes(img)
+     return bytes(img), syms, dis, rt
+@@ -298,6 +340,20 @@ def check(img, syms, dis, rt):
+         errors.append("canvas overlaps AMB-1 pool")
+     if sym("_canvas_start") and sym("_pool_end") > sym("_canvas_start"):
+         errors.append(f"SLOOP pool overlaps canvas by {sym('_pool_end') - sym('_canvas_start')} B")
++    if use_upkr():
++        sys.path.insert(0, str(OUT / "amb"))
++        import boot_pack
++        # boot_pack.check_decoder expects JieLi objdump labels ("name:") and branch annotations ("<name : addr >");
++        # translate llvm-objdump's "ADDR <name>:" (dropping intra-function .L* labels) and "call/goto N <name>" forms.
++        dec_dis = re.sub(r"^[0-9a-f]+ <\.L[^>]+>:\n?", "", dis, flags=re.M)
++        dec_dis = re.sub(r"^[0-9a-f]+ <([^>]+)>:$", r"\1:", dec_dis, flags=re.M)
++        dec_dis = re.sub(r"(\b(?:call|goto) -?\d+ <(?!\.L)[^<>:]+)>", r"\1 : >", dec_dis)
++        dec_err = boot_pack.check_decoder(syms, dec_dis, APP_XIP, sym("_etext"), upkr=True)
++        errors += dec_err
++        if not dec_err:
++            notes.append("boot_upkr: XIP closure ok")
++        if sym("_pool_end") - sym("_pool_start") < 240 * 188 + 641:
++            errors.append(".pool too small for UPKR boot/splash scratch")
+     return errors, notes
+ 
+ 
+diff --git a/tools/gen_logo.py b/tools/gen_logo.py
+index 3ef6a51..4a8085f 100644
+--- a/tools/gen_logo.py
++++ b/tools/gen_logo.py
+@@ -6,6 +6,7 @@ mast of a 270-degree dial (the knobs of the UI), a hull, and a geometric monolin
+   tools/gen_logo.py OUT.h          firmware boot splash (RLE, 16-colour palette, RGB565)
+   tools/gen_logo.py --assets DIR   sloop-logo.svg, sloop-logo.png, sloop-icon.svg/png, sloop-splash.png
+ """
++import binascii
+ import math
+ import sys
+ from pathlib import Path
+@@ -183,7 +184,7 @@ def rgb565(c):
+     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+ 
+ 
+-def splash_header(path):
++def splash_header(path, use_upkr=False):
+     im = render("v", SPLASH_W, SPLASH_H, SPLASH_K)
+     # a fixed palette: black, and each logo colour at 1/3, 2/3 and full (the anti-aliased edges)
+     cols = [BLACK]
+@@ -212,13 +213,31 @@ def splash_header(path):
+         i = j
+     L = ["/* generated by tools/gen_logo.py: the SLOOP boot splash */", "#pragma once", "#include <stdint.h>",
+          f"#define SLOOP_SPLASH_W {SPLASH_W}", f"#define SLOOP_SPLASH_H {SPLASH_H}",
+-         "static const uint16_t SLOOP_SPLASH_PAL[16] = {" + ", ".join(f"0x{rgb565(c):04X}" for c in cols) + "};",
+-         f"static const uint8_t SLOOP_SPLASH_RLE[{len(rle)}] = {{"]
++         "static const uint16_t SLOOP_SPLASH_PAL[16] = {" + ", ".join(f"0x{rgb565(c):04X}" for c in cols) + "};"]
++    if use_upkr:
++        amb_dir = Path(__file__).resolve().parents[1] / "build" / "amb"
++        sys.path.insert(0, str(amb_dir))
++        import boot_pack
++        raw = bytes(px)
++        packed = boot_pack.pack_upkr(raw)
++        crc = binascii.crc_hqx(raw, 0)
++        L += ["#if FELUCCA_BOOT_UPKR",
++              f"#define SLOOP_SPLASH_UPKR_CRC 0x{crc:04X}u",
++              f"static const uint8_t SLOOP_SPLASH_UPKR[{len(packed)}] = {{"]
++        for k in range(0, len(packed), 24):
++            L.append("    " + ", ".join(str(b) for b in packed[k:k + 24]) + ",")
++        L += ["};", "#else"]
++    L.append(f"static const uint8_t SLOOP_SPLASH_RLE[{len(rle)}] = {{")
+     for k in range(0, len(rle), 24):
+         L.append("    " + ", ".join(str(b) for b in rle[k:k + 24]) + ",")
+     L.append("};")
++    if use_upkr:
++        L.append("#endif")
+     Path(path).write_text("\n".join(L) + "\n")
+-    print(f"logo: splash {SPLASH_W}x{SPLASH_H}, {len(rle)} B RLE -> {path}")
++    if use_upkr:
++        print(f"logo: splash {SPLASH_W}x{SPLASH_H}, {len(packed)} B UPKR ({len(rle)} B RLE) -> {path}")
++    else:
++        print(f"logo: splash {SPLASH_W}x{SPLASH_H}, {len(rle)} B RLE -> {path}")
+ 
+ 
+ def assets(out):
+@@ -235,6 +254,8 @@ def assets(out):
+ if __name__ == "__main__":
+     if len(sys.argv) == 3 and sys.argv[1] == "--assets":
+         assets(sys.argv[2])
++    elif len(sys.argv) == 3 and sys.argv[1] == "--upkr":
++        splash_header(sys.argv[2], use_upkr=True)
+     elif len(sys.argv) == 2:
+         splash_header(sys.argv[1])
+     else:

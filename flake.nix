@@ -399,11 +399,13 @@
             inherit pi32v2-llvm pi32v2-isa;
           };
 
+          upkr = import ./firmware/sloop-fm1/upkr.nix { inherit pkgs; };
+
           # Hermetic FM-1 firmware build: pinned sources, patches, SDK files and
           # the Nix pi32v2 toolchain, so `nix build .#sloop-firmware` works in the
           # sandbox without network access.
           sloopFirmware = import ./firmware/sloop-fm1/firmware.nix {
-            inherit pkgs;
+            inherit pkgs upkr;
             inherit sloop-fm1 fm1-amb fm1-base;
             pi32v2-toolchain = pi32v2.pi32v2-toolchain;
             patches = ./patches;
@@ -411,7 +413,12 @@
           };
 
           mBootloader = import ./firmware/sloop-fm1/m-bootloader.nix {
-            inherit pkgs m-bootloader system;
+            inherit
+              pkgs
+              m-bootloader
+              upkr
+              system
+              ;
             pi32v2-llvm = pi32v2.pi32v2-llvm;
           };
 
@@ -433,6 +440,7 @@
               pkgs.which
               pkgs.coreutils
               pkgs.findutils
+              upkr
               pkgs.gcc
               pkgs.cacert
             ];

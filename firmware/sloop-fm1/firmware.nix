@@ -7,6 +7,7 @@
 {
   pkgs,
   pi32v2-toolchain,
+  upkr,
   sloop-fm1,
   fm1-amb,
   fm1-base,
@@ -41,6 +42,7 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p work/build/amb
     cp fm1-amb/app/dsp/amb.c fm1-amb/app/dsp/amb.h work/build/amb/
     cp ${fm1-base}/include/fastmath.h work/build/amb/
+    cp ${fm1-base}/device/boot_upkr.h ${fm1-base}/tools/boot_pack.py work/build/amb/
     cp fm1-amb/app/app.c fm1-amb/app/app.h fm1-amb/app/project.c \
       fm1-amb/app/ui.c work/build/amb/
     cp ${./amb_plat.h} work/build/amb/plat.h
@@ -48,6 +50,7 @@ pkgs.stdenvNoCC.mkDerivation {
 
     cd work
     export SLOOP_EXTRA_FONTS="${fm1-base}/assets/fonts"
+    export UPKR="${upkr}/bin/upkr"
     export JIELI_TOOLCHAIN="${pi32v2-toolchain}"
     export JIELI_DOCKER=0
     export AC79_SDK="${ac79Sdk}"
