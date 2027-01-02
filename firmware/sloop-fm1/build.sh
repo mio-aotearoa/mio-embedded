@@ -22,7 +22,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEPS="$ROOT/.toolchains/fm1"
 SDK_TAG="AC79NN_SDK_V1.2.1_2023-12-13"
-SDK_RAW="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/$SDK_TAG/cpu/wl82/tools"
+SDK_REV="ffbb2a8d925682ba6880d643a83a63ee0691ec09"
+SDK_GITHUB="https://raw.githubusercontent.com/amitv87/fw-AC79_AIoT_SDK/$SDK_REV/cpu/wl82/tools"
+SDK_GITEE="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/$SDK_TAG/cpu/wl82/tools"
 SRC="${SLOOP_SRC:-$ROOT/third_party/sloop-fm1}"
 
 # The three SDK files SLOOP uses, with the hashes tools/build.py expects.
@@ -134,7 +136,9 @@ if [ -z "${AC79_SDK:-}" ]; then
         fi
         echo "==> fetching AC79 SDK file $rel"
         mkdir -p "$(dirname "$dest")"
-        curl -fsSL --retry 3 -o "$dest" "$SDK_RAW/$rel" || die "cannot download $rel"
+        curl -fsSL --retry 3 -o "$dest" "$SDK_GITHUB/$rel" \
+            || curl -fsSL --retry 3 -o "$dest" "$SDK_GITEE/$rel" \
+            || die "cannot download $rel"
         got="$(sha256sum "$dest" | cut -d' ' -f1)"
         [ "$got" = "$sha" ] || die "$rel: sha256 $got, expected $sha"
     done

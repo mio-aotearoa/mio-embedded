@@ -117,12 +117,12 @@ Do not land pure formatting-only diffs in patches.
 * **fm1-amb** — `0001` `EN_POOL_SECTION` in `app/dsp/amb.c` so the FM-1 merge
   overlays AMB-1’s pool on SLOOP’s `.pool`; `0002` bridges `px_blend` in
   `app/ui.c` to SLOOP’s canvas.
-* **sloop-fm1-amb** (`dir` = `sloop-fm1`) — `0001` `-Oz` (13 KB less flash),
-  AMB-1/font build wiring (`build.py`, `gen_font.py`), `.ambpool`/`.canvas`
-  linker layout (`app.ld`), `FL_AMB` flash sector (`fm1_flash.h`), and buffer
-  relocations off `.pool`; `0002` the AMB-1 instrument host (`amb_mode.c/.h`)
-  and its hooks in `felucca.c`, `audio.c`, `ui_draw.c`, and `ui_input.c` (FM-1
-  build only).
+* **sloop-fm1-amb** (`dir` = `sloop-fm1`) — `0001` `-Oz` (13 KB less flash;
+  `amb.o` at `-Os`), AMB-1/font build wiring (`build.py`, `gen_font.py`),
+  `.ambpool`/`.canvas` linker layout (`app.ld`), `FL_AMB` flash sector
+  (`fm1_flash.h`), and buffer relocations off `.pool`; `0002` the AMB-1
+  instrument host (`amb_mode.c/.h`) and its hooks in `felucca.c`, `audio.c`,
+  `gfx.c`, `main.c`, `ui_draw.c`, and `ui_input.c` (FM-1 build only).
 * **OpenOSC** — `0001` soft rose/plum stock dark palette and matching Daylight
   blush light palette; `0002` SLOOP’s engine presets as a generator source
   (`OPENOSC_SLOOP`, `zt706s_firmware` only); `0003` CHOPPAH’s 16-slice drum

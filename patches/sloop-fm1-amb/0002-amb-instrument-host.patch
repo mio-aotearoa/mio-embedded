@@ -1,9 +1,9 @@
 diff --git a/firmware/src/amb_mode.c b/firmware/src/amb_mode.c
 new file mode 100644
-index 0000000..1816942
+index 0000000..edeab06
 --- /dev/null
 +++ b/firmware/src/amb_mode.c
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,369 @@
 +/* SPDX-License-Identifier: GPL-3.0-only */
 +/* AMB-1 as the FM-1's second instrument. The instrument, its project and its UI are the upstream
 + * fm1-amb app (third_party/fm1-amb/app, MPL-2.0), compiled as amb_app.c against SLOOP's platform
@@ -18,25 +18,73 @@ index 0000000..1816942
 +void app_ui_init(void);
 +void app_frame(void);
 +void app_panic(void);
++void app_say(const char *a, const char *b);
 +void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12);
 +int ui_dirty(void);
 +int amb_app_save(void);
 +void amb_app_seed_input(uint32_t buttons, uint32_t keys);
++void amb_app_leave_hint(void);
 +
-+static uint8_t amb_on, amb_ready;
++static volatile uint8_t amb_on, amb_ready;
++static uint8_t amb_env_wait_up, amb_env_hinted;
 +static uint32_t amb_env_t0;
 +
-+int amb_active(void) { return amb_on; }
++int amb_active(void) { return amb_on != 0; }
 +
-+void amb_render(int32_t *out_lr, uint32_t n)    /* the audio ISR (audio.c): the MASTER pot is the gain */
++#if FELUCCA_UAC
++/* tap 24-bit stereo frames from AMB-1 into SLOOP's Q15 USB audio ring (>> 8 maps ±8.3e6 -> ±32421) */
++static void amb_uac_tap(const int32_t *out_lr, uint32_t n)
 +{
 +    uint32_t i;
++    if (!uac.feed)
++        return;
++    for (i = 0; i < n; i += CTL) {
++        uint32_t k, m = n - i < CTL ? n - i : CTL;
++        for (k = 0; k < m * 2u; k++)
++            usb_out[k] = out_lr[2u * i + k] >> 8;
++        uac_tap(usb_out, m);
++    }
++}
++#endif
++
++void amb_render(int32_t *out_lr, uint32_t n)    /* the audio ISR (audio.c): one full HALF_FRAMES block */
++{
++    static uint32_t last_g = 0xFFFFFFFFu;
++    uint32_t i, g;
++    if (!n)
++        return;
 +    if (!amb_ready) {                           /* while app_init overwrites the pool: silence, not SLOOP's */
 +        for (i = 0; i < n * 2u; i++)
 +            out_lr[i] = 0;
++#if FELUCCA_UAC
++        amb_uac_tap(out_lr, n);
++#endif
 +        return;
 +    }
-+    app_render(out_lr, n, (uint32_t)song.master_q12);
++    g = (uint32_t)song.master_q12;
++#if FELUCCA_UAC
++    if (usb_full_now) {
++        /* USB AUDIO = FULL: render at 4096 for USB capture, then ramp MASTER onto the DAC buffer */
++        uint32_t g0 = last_g == 0xFFFFFFFFu ? g : last_g;
++        int32_t g_q8 = (int32_t)(g0 << 8), dg_q8 = ((int32_t)g - (int32_t)g0) * 256 / (int32_t)n;
++        app_render(out_lr, n, 4096u);
++        amb_uac_tap(out_lr, n);
++        for (i = 0; i < n; i++) {
++            int32_t gi;
++            g_q8 += dg_q8;
++            gi = g_q8 >> 8;
++            out_lr[2u * i] = ((out_lr[2u * i] >> 5) * gi) >> 7;
++            out_lr[2u * i + 1u] = ((out_lr[2u * i + 1u] >> 5) * gi) >> 7;
++        }
++        last_g = g;
++        return;
++    }
++#endif
++    app_render(out_lr, n, g);
++    last_g = g;
++#if FELUCCA_UAC
++    amb_uac_tap(out_lr, n);
++#endif
 +}
 +
 +/* ------------------------------------------------------------ SLOOP platform bridge --- */
@@ -61,6 +109,33 @@ index 0000000..1816942
 +    return panel_enc((uint32_t)role);
 +}
 +
++uint32_t amb_host_master(void) { return (uint32_t)song.master_q12; }
++
++/* battery bars (fm1-base plat_fm1.c thresholds + hysteresis): 4 = USB power, 0..3 bars, -1 = unread */
++int amb_host_battery(void)
++{
++    static const int16_t AT[3] = {531, 561, 591};
++    static int8_t bars = -1;
++    int32_t raw = song.batt_raw;
++    if (usb.config && !usb.suspended)
++        return 4;
++    if (!raw)
++        return -1;
++    if (bars < 0)
++        bars = (int8_t)((raw >= AT[0]) + (raw >= AT[1]) + (raw >= AT[2]));
++    while (bars < 3 && raw >= AT[bars] + 4)
++        bars++;
++    while (bars > 0 && raw < AT[bars - 1] - 4)
++        bars--;
++    return bars;
++}
++
++int32_t amb_host_cpu_pct(void)
++{
++    uint32_t pct = (song.cpu_q8 * 100u + 128u) >> 8;
++    return (int32_t)(pct > 100u ? 100u : pct);
++}
++
 +void amb_host_leds(uint32_t buttons, uint32_t keys, int glow)
 +{
 +    uint8_t nl[FM1_NCOL] = {0}, dl[FM1_NCOL] = {0};
@@ -79,7 +154,7 @@ index 0000000..1816942
 +        fm1_led_dim[c] = dl[c];
 +        fm1_led_bg[c] = 0;
 +    }
-+    fm1_led_bg_ns = LIGHTS_NS[glow ? 2 : 0];
++    fm1_led_bg_ns = 0;
 +}
 +
 +int amb_host_midi_in(uint32_t *pkt, int *port)
@@ -98,17 +173,36 @@ index 0000000..1816942
 +
 +void amb_host_midi_out(uint32_t pkt) { midi_out_event(pkt); }
 +
++/* single-sector store at FL_AMB_LO: 16-byte commit header written LAST after payload + CRC-32;
++ * still reads the legacy [u32 len][payload] layout for backwards compatibility */
++#define AMB_STORE_MAGIC 0x31424D41u                 /* "AMB1" */
++typedef struct {
++    uint32_t magic, len, crc, rsv;
++} amb_store_hdr_t;
++
 +int amb_host_store_load(uint32_t obj, void *dst, uint32_t max)
 +{
 +#if FELUCCA_FLASH
-+    uint32_t len;
++    amb_store_hdr_t h;
 +    if (obj != 0 || !flash_ok || max < 4u)
 +        return -1;
-+    if (st_read(FL_AMB_LO, &len, 4u) || len > max || len > 0x1000u - 4u)
++    if (st_read(FL_AMB_LO, &h, sizeof h))
 +        return -1;
-+    if (st_read(FL_AMB_LO + 4u, dst, len))
-+        return -1;
-+    return (int)len;
++    if (h.magic == AMB_STORE_MAGIC) {
++        if (!h.len || h.len > max || h.len > 0x1000u - sizeof h)
++            return -1;
++        if (st_read(FL_AMB_LO + sizeof h, dst, h.len))
++            return -1;
++        if (st_crc32(dst, h.len) != h.crc)
++            return -1;
++        return (int)h.len;
++    }
++    if (h.magic && h.magic <= max && h.magic <= 0x1000u - 4u) {
++        if (st_read(FL_AMB_LO + 4u, dst, h.magic))
++            return -1;
++        return (int)h.magic;
++    }
++    return -1;
 +#else
 +    (void)obj; (void)dst; (void)max;
 +    return -1;
@@ -118,21 +212,29 @@ index 0000000..1816942
 +int amb_host_store_save(uint32_t obj, const void *src, uint32_t len)
 +{
 +#if FELUCCA_FLASH
++    amb_store_hdr_t h, rb;
 +    uint32_t took, off;
-+    if (obj != 0 || !flash_ok || len > 0x1000u - 4u)
++    if (obj != 0 || !flash_ok || !len || len > 0x1000u - sizeof h)
 +        return -9;
++    h.magic = AMB_STORE_MAGIC;
++    h.len = len;
++    h.crc = st_crc32(src, len);
++    h.rsv = 0;
 +    if (fl_erase4k_quiet(FL_AMB_LO, &took))
 +        return -8;
-+    if (fl_write(FL_AMB_LO, (const uint8_t *)&len, 4u) ||
-+        fl_write(FL_AMB_LO + 4u, (const uint8_t *)src, len))
++    if (fl_write(FL_AMB_LO + sizeof h, (const uint8_t *)src, len))
 +        return -8;
-+    for (off = 0; off < len; ) {                    /* read back: keep SAVED honest */
++    for (off = 0; off < len; ) {                    /* verify payload before committing header */
 +        uint8_t tmp[64];
 +        uint32_t k = len - off > sizeof tmp ? sizeof tmp : len - off;
-+        if (st_read(FL_AMB_LO + 4u + off, tmp, k) || memcmp(tmp, (const uint8_t *)src + off, k))
++        if (st_read(FL_AMB_LO + sizeof h + off, tmp, k) || memcmp(tmp, (const uint8_t *)src + off, k))
 +            return -7;
 +        off += k;
 +    }
++    if (fl_write(FL_AMB_LO, (const uint8_t *)&h, sizeof h))
++        return -8;
++    if (st_read(FL_AMB_LO, &rb, sizeof rb) || memcmp(&rb, &h, sizeof h))
++        return -7;
 +    return 0;
 +#else
 +    (void)obj; (void)src; (void)len;
@@ -145,7 +247,11 @@ index 0000000..1816942
 +const felucca_font_t *amb_font_s(void) { return &FONT_S; }
 +const felucca_font_t *amb_font_b(void) { return &FONT_S; }
 +
-+void amb_gfx_begin(uint32_t w, uint32_t h, uint16_t bg) { cv_begin(w, h, bg); }
++void amb_gfx_begin(uint32_t w, uint32_t h, uint16_t bg)
++{
++    cv_oy = 0;
++    cv_begin(w, h, bg);
++}
 +void amb_gfx_blit(uint32_t x, uint32_t y) { cv_blit(x, y); }
 +void amb_gfx_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c) { cv_rect(x, y, w, h, c); }
 +int32_t amb_gfx_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
@@ -180,58 +286,99 @@ index 0000000..1816942
 +static void amb_enter(void)
 +{
 +    persist_flush_now();                        /* SLOOP's pool is still its own: save it first */
-+    amb_on = 1;                                 /* audio ISR now takes the silence path ... */
++    ed_master = 0;                              /* hand MASTER back to the physical pot */
 +    amb_ready = 0;
++    RING_PUBLISH();
++    amb_on = 1;                                 /* audio ISR now takes the silence path ... */
++    RING_PUBLISH();
 +    app_init();                                 /* en_init + project_load/apply (uses .ambpool) */
 +    enc_hold = 0;
 +    led_pos_init();
 +    app_ui_init();
 +    amb_app_seed_input(amb_host_buttons(), amb_host_keys());
++    amb_env_wait_up = 1;                        /* require ENV release before arming leave hold */
++    amb_env_hinted = 0;
++    RING_PUBLISH();
 +    amb_ready = 1;                              /* ... then AMB-1's own mixer */
++}
++
++void amb_prepare_reset(void)
++{
++    app_panic();                                /* post quiet + MIDI All Notes Off to the render */
++    fm1_delay_ms(12);                           /* let one audio half drain C_PANIC */
++    if (ui_dirty())
++        amb_app_save();                         /* keep the piece before leaving/updating */
 +}
 +
 +static void amb_leave(void)
 +{
-+    app_panic();                                /* silence now; AMB-1 still owns the ISR until reset */
-+    if (ui_dirty())
-+        amb_app_save();                         /* keep the piece when leaving */
-+    fm1_delay_ms(20);
++    amb_prepare_reset();
++    fm1_audio_stop();
++    usb_detach();
++    fm1_delay_ms(30);
++    bootguard.pending = 0;                      /* intentional reset: never count as a failed boot */
 +    fm1_reboot();                               /* SLOOP's pool was overwritten: come up cleanly */
++}
++
++void amb_say(const char *a, const char *b) { app_say(a, b); }
++
++void amb_redraw(void)
++{
++    app_ui_init();
++    amb_app_seed_input(amb_host_buttons(), amb_host_keys());
 +}
 +
 +int amb_input(uint32_t pressed, uint32_t notes)
 +{
 +    uint32_t env_bit = 1u << panel.btn[B_ENV];
-+    int hold = (fm1_in.buttons & env_bit) != 0 && !(amb_on ? 0 : song.playing);
++    int alone = fm1_in.buttons == env_bit && fm1_in.notes == 0u;
++    int hold = alone && (amb_on ? 1 : (!song.playing && !ui.menu && !rec_wait && !ft_on));
 +    (void)pressed;
 +    (void)notes;
++    if (amb_env_wait_up) {
++        if ((fm1_in.buttons & env_bit) == 0u)
++            amb_env_wait_up = 0;
++        amb_env_t0 = 0;
++        amb_env_hinted = 0;
++        return amb_on != 0;
++    }
 +    if (hold) {
-+        if (!amb_env_t0)
++        if (!amb_env_t0) {
 +            amb_env_t0 = fm1_ms ? fm1_ms : 1u;
-+        else if (fm1_ms - amb_env_t0 > 1200u) {
-+            amb_env_t0 = 0;
-+            if (amb_on)
-+                amb_leave();
-+            else
-+                amb_enter();
-+            return 1;
++            amb_env_hinted = 0;
++        } else {
++            uint32_t dt = fm1_ms - amb_env_t0;
++            if (amb_on && !amb_env_hinted && dt >= 700u) {
++                amb_env_hinted = 1;
++                amb_app_leave_hint();           /* suppress 0.9 s Pad help card, show leave feedback */
++            }
++            if (dt > 1200u) {
++                amb_env_t0 = 0;
++                amb_env_hinted = 0;
++                if (amb_on)
++                    amb_leave();
++                else
++                    amb_enter();
++                return 1;
++            }
 +        }
 +    } else {
 +        amb_env_t0 = 0;
++        amb_env_hinted = 0;
 +    }
 +    return amb_on != 0;
 +}
 +
 +void amb_leds(void) { }                         /* app_frame -> plat_leds sets them */
 +
-+void amb_draw(void) { app_frame(); }            /* upstream ui_frame: input, autosave, draw, leds, speak */
++void amb_draw(void) { app_frame(); }            /* upstream ui_frame: input, autosave, draw, leds */
 +#endif
 diff --git a/firmware/src/amb_mode.h b/firmware/src/amb_mode.h
 new file mode 100644
-index 0000000..e6bef67
+index 0000000..bed2258
 --- /dev/null
 +++ b/firmware/src/amb_mode.h
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,19 @@
 +/* SPDX-License-Identifier: GPL-3.0-only */
 +/* AMB-1 as the FM-1's second instrument (third_party/fm1-amb, flake input fm1-amb, MPL-2.0).
 + * The build stages amb.c/amb.h + app.c/app.h/project.c/ui.c in build/amb and links amb.o and
@@ -247,27 +394,61 @@ index 0000000..e6bef67
 +void amb_leds(void);                               /* its panel and key lights (ui_input.c ui_leds) */
 +int amb_active(void);                              /* the audio ISR renders AMB-1 (audio.c) */
 +void amb_render(int32_t *out_lr, uint32_t n);
++void amb_say(const char *a, const char *b);        /* header message while in AMB-1 (main.c) */
++void amb_prepare_reset(void);                      /* silence + save dirty AMB-1 pieces before UBOOT/OTA */
++void amb_redraw(void);                             /* repaint AMB-1 screen after an aborted OTA session */
 +#endif
 diff --git a/firmware/src/audio.c b/firmware/src/audio.c
-index d0c3286..f57e1f3 100644
+index d0c3286..7b7cdfb 100644
 --- a/firmware/src/audio.c
 +++ b/firmware/src/audio.c
-@@ -28,6 +28,15 @@ static uint32_t scope_w;
- static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
- {
-     uint32_t i;
+@@ -59,30 +59,42 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S)
+     if (p & FM1_AUDIO_HALF) {
+         uint32_t half = fm1_audio_free_half(), b, us;
+         int32_t *o = &abuf[half * HALF_WORDS];
+-        if (shed_req) {
 +#if FELUCCA_AMB
-+    if (amb_active()) {                                 /* AMB-1 has the machine: its own mixer, 24-bit out */
-+        amb_render(out, n);
-+#if FELUCCA_UAC
-+        uac_tap(usb_full_now ? usb_out : out, n);
++        int amb = amb_active();
++#else
++        const int amb = 0;
 +#endif
-+        return;
-+    }
-+#endif
-     mix_block(out, n);
++        if (!amb && shed_req) {
+             shed_req = 0;
+             shed_voice();
+         }
  #if FELUCCA_UAC
-     uac_tap(usb_full_now ? usb_out : out, n);           /* the USB audio input: the master output, or at full level */
+         uac_render_start();
+         usb_full_now = (uint8_t)(usb_full && uac.feed);  /* menu USB AUDIO = FULL, while the computer records */
++#endif
++#if FELUCCA_AMB
++        if (amb) {                                      /* AMB-1 renders a full 256-frame half (APP_BLOCK) */
++            amb_render(o, HALF_FRAMES);
++        } else
+ #endif
+         for (b = 0; b < HALF_FRAMES; b += CTL)
+             audio_block(o + 2u * b, CTL);
+         fm1_audio_ack_half();
+         audio_halves++;
+ #if FELUCCA_CPU1
+-        cpu1_load_half(HALF_FRAMES * 1000000u / FS);     /* core 1's load and core 0's wait for it (fx.c) */
++        if (!amb)
++            cpu1_load_half(HALF_FRAMES * 1000000u / FS);     /* core 1's load and core 0's wait for it (fx.c) */
+ #endif
+         {   /* the deadline sees the render and TIMER5 nested in it (the USB audio stream); the load
+              * figures the render alone (after Felucca 1.0) */
+             uint32_t all = fm1_ticks() - t0;
+             us = (all - t5_nested_ticks) / FM1_TICKS_PER_US;
+-            shed_over = (uint8_t)(shed_over << 1 | (all / FM1_TICKS_PER_US * 100u > (HALF_FRAMES * 1000000u / FS) * 85u));
++            if (!amb)
++                shed_over = (uint8_t)(shed_over << 1 | (all / FM1_TICKS_PER_US * 100u > (HALF_FRAMES * 1000000u / FS) * 85u));
+         }
+         if (us > audio_max_us)
+             audio_max_us = us;
+-        if ((shed_over & 3u) == 3u)
++        if (!amb && (shed_over & 3u) == 3u)
+             shed_req = 1;                               /* two in a row */
+         song.cpu_q8 = (song.cpu_q8 * 15u + (us * 256u) / (HALF_FRAMES * 1000000u / FS)) / 16u;
+         if (fm1_audio_free_half() != half)
 diff --git a/firmware/src/felucca.c b/firmware/src/felucca.c
 index 9b0d354..ca79c93 100644
 --- a/firmware/src/felucca.c
@@ -293,6 +474,156 @@ index 9b0d354..ca79c93 100644
  #if FELUCCA_OTA
  static uint8_t recovery_active;
  #define OTA_IDENTITY (recovery_active ? "FM-1_000" : FELUCCA_ID)
+diff --git a/firmware/src/gfx.c b/firmware/src/gfx.c
+index 0790905..8d3f3cb 100644
+--- a/firmware/src/gfx.c
++++ b/firmware/src/gfx.c
+@@ -255,6 +255,9 @@ static void cv_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+  * s and y diaeresis, which have none); anything missing (and C1 controls) draws as '?' */
+ static uint32_t glyph(const felucca_font_t *f, uint32_t ch)
+ {
++#if FELUCCA_AMB
++    if (!amb_active())                                  /* AMB-1 distinguishes Em7 vs EM7 and Eb/Ab/Bb */
++#endif
+     if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0u && ch <= 0xFEu && ch != 0xF7u))
+         ch -= 32u;
+     if (ch < f->first || ch > f->last || (ch >= 127u && ch < 160u))
+diff --git a/firmware/src/main.c b/firmware/src/main.c
+index be0702d..326b112 100644
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -289,22 +289,41 @@ UI_SMALL static void fm1_main(void)
+             static uint32_t t0, shown;
+             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
+             if ((fm1_in.buttons & both) != both || song.playing) {
+-                if (shown)
+-                    ui_say("UPDATE MODE ", "CANCELLED");
++                if (shown) {
++#if FELUCCA_AMB
++                    if (amb_active())
++                        amb_say("UPDATE MODE", "CANCELLED");
++                    else
++#endif
++                        ui_say("UPDATE MODE ", "CANCELLED");
++                }
+                 shown = 0;
+                 t0 = fm1_ms;
+             } else if (fm1_ms - t0 > 2000u && fm1_ms - t0 <= 5000u) {
+                 uint32_t left = (5000u - (fm1_ms - t0) + 999u) / 1000u;
+                 if (left != shown) {
+                     char d[4] = {(char)('0' + left), '.', '.', 0};
+-                    ui_say("UPDATE MODE IN ", d);
++#if FELUCCA_AMB
++                    if (amb_active())
++                        amb_say("UPDATE MODE IN", d);
++                    else
++#endif
++                        ui_say("UPDATE MODE IN ", d);
+                     shown = left;
+                 }
+             } else if (fm1_ms - t0 > 5000u) {
+-                fm1_audio_stop();
++#if FELUCCA_AMB
++                if (amb_active()) {
++                    amb_prepare_reset();
++                    fm1_audio_stop();
++                } else
++#endif
++                {
++                    fm1_audio_stop();
+ #if FELUCCA_ARRANGER
+-                persist_flush_now();                    /* (live sections, song, project: RAM-only so far) */
++                    persist_flush_now();                /* (live sections, song, project: RAM-only so far) */
+ #endif
++                }
+                 lcd_fill(0, 0, 240, 240, C_BLACK);
+                 draw_text_box(0, 110, 240, &FONT_S, "UBOOT", RGB(80, 120, 255), 1);
+                 usb_detach();
+@@ -314,25 +333,50 @@ UI_SMALL static void fm1_main(void)
+             }
+         }
+ #if FELUCCA_OTA
+-        ed_service();                                   /* web editor SysEx */
++#if FELUCCA_AMB
++        if (!amb_active())
++#endif
++            ed_service();                               /* web editor SysEx (SLOOP only) */
+         ota_service();                                  /* M-UPGRADE handshake */
+         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
+             usb.ota_req = 0;
+-            panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
++#if FELUCCA_AMB
++            if (amb_active()) {
++                amb_prepare_reset();
++            } else
++#endif
++            {
++                panic_req = (1u << NTRK) - 1u;          /* every track (bit per track) */
+ #if FELUCCA_ARRANGER
+-            persist_flush_now();                        /* an update ends in a reset: RAM-only work first */
++                persist_flush_now();                    /* an update ends in a reset: RAM-only work first */
+ #endif
++            }
+             if (flash_ok)
+                 ota_session();                          /* returns only if nothing was committed */
+-            lcd_fill(0, 0, 240, 240, C_BLACK);
+-            ui.force = 1;
++#if FELUCCA_AMB
++            if (amb_active()) {
++                amb_redraw();
++            } else
++#endif
++            {
++                lcd_fill(0, 0, 240, 240, C_BLACK);
++                ui.force = 1;
++            }
+         }
+ #endif
+         if (usb.uboot_req) {                            /* SysEx F0 22 24 35 7D F7 from the host */
+-            fm1_audio_stop();
++#if FELUCCA_AMB
++            if (amb_active()) {
++                amb_prepare_reset();
++                fm1_audio_stop();
++            } else
++#endif
++            {
++                fm1_audio_stop();
+ #if FELUCCA_ARRANGER
+-            persist_flush_now();                    /* (live sections, song, project: RAM-only so far) */
++                persist_flush_now();                    /* (live sections, song, project: RAM-only so far) */
+ #endif
++            }
+             lcd_fill(0, 0, 240, 240, C_BLACK);
+             draw_text_box(0, 110, 240, &FONT_S, "UBOOT (USB)", C_WHITE, 1);
+             fm1_delay_ms(20);
+@@ -353,15 +397,23 @@ UI_SMALL static void fm1_main(void)
+         ui_leds();
+         ui_draw();
+         felucca_dbg.stage = 8;
+-        autosave_tick();                                /* the working project into flash, when quiet */
++#if FELUCCA_AMB
++        if (!amb_active())
++#endif
++        {
++            autosave_tick();                            /* the working project into flash, when quiet */
+ #if FELUCCA_ARRANGER
+-        sections_flush();                               /* live sections / the recorded song, when quiet */
++            sections_flush();                           /* live sections / the recorded song, when quiet */
+ #endif
++        }
+         felucca_dbg.stage = 9;
+         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
+             ui_input();
+ #if FELUCCA_OTA
+-            ed_service();                       /* editor replies without waiting for the next frame */
++#if FELUCCA_AMB
++            if (!amb_active())
++#endif
++                ed_service();                           /* editor replies without waiting for the next frame */
+ #endif
+         }
+     }
 diff --git a/firmware/src/ui_draw.c b/firmware/src/ui_draw.c
 index e2f712b..626ba84 100644
 --- a/firmware/src/ui_draw.c

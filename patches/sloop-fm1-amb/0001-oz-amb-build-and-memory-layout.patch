@@ -1,5 +1,5 @@
 diff --git a/firmware/app.ld b/firmware/app.ld
-index 389398c..9d5713b 100644
+index 389398c..dc1477b 100644
 --- a/firmware/app.ld
 +++ b/firmware/app.ld
 @@ -34,6 +34,13 @@ SECTIONS
@@ -10,9 +10,9 @@ index 389398c..9d5713b 100644
 +     * at a time, and SLOOP restarts when the panel switches back (build.py renames
 +     * amb.o's .pool to .ambpool so the *(.pool*) glob above does not take it). */
 +    .ambpool 0x01C20000 (NOLOAD) : { _ambpool_start = .; *(.ambpool) . = ALIGN(4); _ambpool_end = .; } > POOL
-+    /* the 240x144 canvas must not share bytes with .ambpool: it starts just past its end and
-+     * stays outside .pool, so the upstream AMB-1 UI and the engine render at the same time. */
-+    .canvas 0x01C602A8 (NOLOAD) : { _canvas_start = .; *(.canvas*) . = ALIGN(4); _canvas_end = .; } > POOL
++    /* the 240x144 canvas must not share bytes with .pool or .ambpool: place it right past
++     * whichever ends higher, so the upstream AMB-1 UI and the engine render at the same time. */
++    .canvas MAX(_pool_end, _ambpool_end) (NOLOAD) : { _canvas_start = .; *(.canvas*) . = ALIGN(4); _canvas_end = .; } > POOL
      /* (SLOOP 2.8.3) .noinit.c1bar (fm1_cpu1.h, one core until power-off) after the others: none of them moves */
      .noinit (NOLOAD) : { *(.noinit) *(.noinit.*) } > NOINIT
      _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
@@ -102,7 +102,7 @@ index 6099a1a..b9ca59d 100644
  static struct {
      int32_t scale, ljscale, peak;                   /* auto-scales (smoothed peaks), this frame's peak */
 diff --git a/tools/build.py b/tools/build.py
-index 9297331..b4c7c0e 100644
+index 9297331..a52a14a 100644
 --- a/tools/build.py
 +++ b/tools/build.py
 @@ -37,7 +37,7 @@ APP_SLOT = fm1pkg_make.APP_SLOT
@@ -114,7 +114,7 @@ index 9297331..b4c7c0e 100644
  LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
  
  # SDK files of AC79NN_SDK_V1.2.1_2023-12-13 (the tested version)
-@@ -187,14 +187,28 @@ def build_app():
+@@ -187,14 +187,29 @@ def build_app():
      flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
      if VERSION:
          flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
@@ -131,8 +131,9 @@ index 9297331..b4c7c0e 100644
             ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
 +    objs = [OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o", OUT / "fm1_cpu1.o", OUT / "felucca.o"]
 +    if amb.exists():
-+        # the AC79's single-precision FPU (the instrument is float only, as on its own FM-1 build)
-+        tc("cc", *flags, "-mfprev1", "-c", amb, "-o", OUT / "amb.o")
++        # the AC79's single-precision FPU (the instrument is float only, as on its own FM-1 build);
++        # -Os keeps amb.c's inner DSP loops inlined while fitting inside XIP
++        tc("cc", *flags, "-Os", "-mfprev1", "-c", amb, "-o", OUT / "amb.o")
 +        objs.append(OUT / "amb.o")
 +        amb_app = OUT / "amb" / "amb_app.c"    # AMB-1's own app/project/UI (staged from third_party/fm1-amb)
 +        if amb_app.exists():
@@ -145,7 +146,7 @@ index 9297331..b4c7c0e 100644
      for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
          (OUT / sect).unlink(missing_ok=True)
      *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
-@@ -256,7 +270,8 @@ def check(img, syms, dis, rt):
+@@ -256,7 +271,8 @@ def check(img, syms, dis, rt):
          mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
          return int(mm.group(1), 16) if mm else 0
      bss = sym("_bss_end") - 0x01C08000
@@ -155,7 +156,7 @@ index 9297331..b4c7c0e 100644
      lowram = sym("_lr_end") - sym("_lr_start")    # the SRAM below the RAM region (app.ld .lowram), up to 0x01C07F00
      notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of 98304; lowram {lowram} B of "
                   f"{0x01C07F00 - sym('_lr_start')}; pool {pool} B of {0x54000}")
-@@ -264,6 +279,10 @@ def check(img, syms, dis, rt):
+@@ -264,6 +280,10 @@ def check(img, syms, dis, rt):
          errors.append("RAM region overflow")
      if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
          errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")

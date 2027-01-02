@@ -21,15 +21,23 @@ void amb_app_seed_input(uint32_t buttons, uint32_t keys)
         }
 }
 
+/* holding ENV in AMB-1 leaves for SLOOP: suppress the 0.9 s Pad help card and ENV release */
+void amb_app_leave_hint(void)
+{
+    ui.btn_used |= 1u << B_ENV;
+    ui.help = 0;
+    say("LEAVING", "TO SLOOP...");
+}
+
 static int glow_on = 1;
 
 uint32_t plat_ms(void) { return amb_host_ms(); }
 uint32_t plat_buttons(void) { return amb_host_buttons(); }
 uint32_t plat_keys(void) { return amb_host_keys(); }
 int32_t plat_enc(int role) { return amb_host_enc(role); }
-uint32_t plat_master(void) { return 2048u; }
-int plat_battery(void) { return -1; }
-int32_t plat_cpu_pct(void) { return 0; }
+uint32_t plat_master(void) { return amb_host_master(); }
+int plat_battery(void) { return amb_host_battery(); }
+int32_t plat_cpu_pct(void) { return amb_host_cpu_pct(); }
 void plat_glow(int on) { glow_on = on != 0; }
 void plat_leds(uint32_t buttons, uint32_t keys) { amb_host_leds(buttons, keys, glow_on); }
 int plat_midi_in(uint32_t *pkt, int *port) { return amb_host_midi_in(pkt, port); }

@@ -58,9 +58,9 @@ How the two fit in one image (numbers from the build):
   `amb_app.o` against a small SLOOP platform shim. Only its pixel blend helper
   is bridged to SLOOP's canvas (`patches/fm1-amb/0002`).
 * **Flash.** SLOOP is compiled with `-Oz` instead of `-Os`: 13.3 KB less. AMB-1
-  is compiled separately with the AC79 float unit (`-mfprev1`). The image is
-  574,872 B, inside the 581,564 B XIP region.
-* **RAM.** AMB-1's statics add to SLOOP's: 96,832 B of 98,304 B.
+  is compiled separately with the AC79 float unit (`-mfprev1`, `amb.o` at `-Os`).
+  The image is 580,540 B, inside the 581,564 B XIP region.
+* **RAM.** AMB-1's statics add to SLOOP's: 96,844 B of 98,304 B.
 * **Pool.** AMB-1's 262 KB of working buffers (`.ambpool`) sit on SLOOP's
   `.pool` address (0x01C20000). Only one instrument plays at a time. SLOOP's
   project is saved to flash when ENV hands the machine over, before AMB-1
@@ -92,7 +92,7 @@ upstream AMB-1 UI.
 | Hold a button 0.9 s | show its help card |
 | ENV held 1.2 s | back to SLOOP |
 
-The MASTER knob is the output level. AMB-1 uses USB and TRS MIDI in and out.
+The MASTER knob is the output level. AMB-1 uses USB MIDI in/out and TRS MIDI in.
 The AMB-1 screen reader output (`fm1-base` `announce.c`) is not included in
 the merged firmware.
 
