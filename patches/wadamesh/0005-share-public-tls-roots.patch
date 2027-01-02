@@ -1,8 +1,8 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index 562692b..169d980 100644
+index e40f959..b81d1f3 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -44486,54 +44486,9 @@ bool luaHostNetWorkerStart() { return ensureTileFetchTaskRunning(); }
+@@ -44394,54 +44394,9 @@ bool luaHostNetWorkerStart() { return ensureTileFetchTaskRunning(); }
  // (X1 sha256 96:BC:EC:06:...:08:C6, X2 69:72:9B:8E:...:14:70). The Arduino core
  // has the IDF certificate bundle switched on but not embedded, so a pinned set
  // is what verifying costs here. A host on another CA fails with status -1; add
@@ -59,7 +59,7 @@ index 562692b..169d980 100644
  
  // The handshake needs a deeper stack than the tile worker's 8 KB (sized for plain
  // HTTP), so each https request gets this one-shot task, as the Reader does.
-@@ -44541,7 +44496,7 @@ static void luaNetTlsTaskFn(void*) {
+@@ -44449,7 +44404,7 @@ static void luaNetTlsTaskFn(void*) {
    extern void luaNetWorkerService(void* client, void* http);
    {
      TlsClient scli;

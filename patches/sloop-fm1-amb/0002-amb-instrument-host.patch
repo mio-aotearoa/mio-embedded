@@ -1,0 +1,341 @@
+diff --git a/firmware/src/amb_mode.c b/firmware/src/amb_mode.c
+new file mode 100644
+index 0000000..1816942
+--- /dev/null
++++ b/firmware/src/amb_mode.c
+@@ -0,0 +1,222 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++/* AMB-1 as the FM-1's second instrument. The instrument, its project and its UI are the upstream
++ * fm1-amb app (third_party/fm1-amb/app, MPL-2.0), compiled as amb_app.c against SLOOP's platform
++ * shim; this file is the thin SLOOP end: enter/leave, panel/LED/MIDI/flash bridges, the canvas
++ * bridge and the audio hook. Hold ENV 1.2 s while SLOOP is stopped to hand the machine over; hold
++ * it again to come back (SLOOP restarts the chip, as the two instruments share the RAM pool). */
++#if FELUCCA_AMB
++#define NKEYS 27
++
++/* upstream app entry points (amb_app.c, from third_party/fm1-amb/app/app.c) */
++void app_init(void);
++void app_ui_init(void);
++void app_frame(void);
++void app_panic(void);
++void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12);
++int ui_dirty(void);
++int amb_app_save(void);
++void amb_app_seed_input(uint32_t buttons, uint32_t keys);
++
++static uint8_t amb_on, amb_ready;
++static uint32_t amb_env_t0;
++
++int amb_active(void) { return amb_on; }
++
++void amb_render(int32_t *out_lr, uint32_t n)    /* the audio ISR (audio.c): the MASTER pot is the gain */
++{
++    uint32_t i;
++    if (!amb_ready) {                           /* while app_init overwrites the pool: silence, not SLOOP's */
++        for (i = 0; i < n * 2u; i++)
++            out_lr[i] = 0;
++        return;
++    }
++    app_render(out_lr, n, (uint32_t)song.master_q12);
++}
++
++/* ------------------------------------------------------------ SLOOP platform bridge --- */
++
++uint32_t amb_host_ms(void) { return fm1_ms; }
++
++uint32_t amb_host_buttons(void)
++{
++    uint32_t raw = fm1_in.buttons, out = 0, i;
++    for (i = 0; i < NB; i++)
++        if (raw & (1u << panel.btn[i]))
++            out |= 1u << i;
++    return out;
++}
++
++uint32_t amb_host_keys(void) { return fm1_in.notes & ((1u << NKEYS) - 1u); }
++
++int32_t amb_host_enc(int role)
++{
++    if (role < 0 || role >= NE)
++        return 0;
++    return panel_enc((uint32_t)role);
++}
++
++void amb_host_leds(uint32_t buttons, uint32_t keys, int glow)
++{
++    uint8_t nl[FM1_NCOL] = {0}, dl[FM1_NCOL] = {0};
++    uint32_t k, c;
++    for (k = 0; k < NB; k++) {
++        if (buttons & (1u << k))
++            led_put(nl, panel.btn[k], 1);
++        else if (glow)
++            led_put(dl, panel.btn[k], 1);
++    }
++    for (k = 0; k < NKEYS; k++)
++        if (keys & (1u << k))
++            led_put(nl, 14u + k, 1);
++    for (c = 0; c < FM1_NCOL; c++) {
++        fm1_led[c] = nl[c];
++        fm1_led_dim[c] = dl[c];
++        fm1_led_bg[c] = 0;
++    }
++    fm1_led_bg_ns = LIGHTS_NS[glow ? 2 : 0];
++}
++
++int amb_host_midi_in(uint32_t *pkt, int *port)
++{
++    uint32_t p;
++    if (mi_r == mi_w)
++        return 0;
++    p = midi_in_q[mi_r % MQ];
++    RING_PUBLISH();
++    mi_r++;
++    *pkt = p & ~0xF0u;
++    if (port)
++        *port = ((p >> 4) & 0xFu) == 1u ? 1 : 0;    /* 1: TRS jack, 0: USB */
++    return 1;
++}
++
++void amb_host_midi_out(uint32_t pkt) { midi_out_event(pkt); }
++
++int amb_host_store_load(uint32_t obj, void *dst, uint32_t max)
++{
++#if FELUCCA_FLASH
++    uint32_t len;
++    if (obj != 0 || !flash_ok || max < 4u)
++        return -1;
++    if (st_read(FL_AMB_LO, &len, 4u) || len > max || len > 0x1000u - 4u)
++        return -1;
++    if (st_read(FL_AMB_LO + 4u, dst, len))
++        return -1;
++    return (int)len;
++#else
++    (void)obj; (void)dst; (void)max;
++    return -1;
++#endif
++}
++
++int amb_host_store_save(uint32_t obj, const void *src, uint32_t len)
++{
++#if FELUCCA_FLASH
++    uint32_t took, off;
++    if (obj != 0 || !flash_ok || len > 0x1000u - 4u)
++        return -9;
++    if (fl_erase4k_quiet(FL_AMB_LO, &took))
++        return -8;
++    if (fl_write(FL_AMB_LO, (const uint8_t *)&len, 4u) ||
++        fl_write(FL_AMB_LO + 4u, (const uint8_t *)src, len))
++        return -8;
++    for (off = 0; off < len; ) {                    /* read back: keep SAVED honest */
++        uint8_t tmp[64];
++        uint32_t k = len - off > sizeof tmp ? sizeof tmp : len - off;
++        if (st_read(FL_AMB_LO + 4u + off, tmp, k) || memcmp(tmp, (const uint8_t *)src + off, k))
++            return -7;
++        off += k;
++    }
++    return 0;
++#else
++    (void)obj; (void)src; (void)len;
++    return -9;
++#endif
++}
++
++/* the canvas bridge: AMB-1's UI uses SLOOP's gfx.c directly */
++const felucca_font_t *amb_font_xs(void) { return &FONT_XS; }
++const felucca_font_t *amb_font_s(void) { return &FONT_S; }
++const felucca_font_t *amb_font_b(void) { return &FONT_S; }
++
++void amb_gfx_begin(uint32_t w, uint32_t h, uint16_t bg) { cv_begin(w, h, bg); }
++void amb_gfx_blit(uint32_t x, uint32_t y) { cv_blit(x, y); }
++void amb_gfx_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c) { cv_rect(x, y, w, h, c); }
++int32_t amb_gfx_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
++{
++    return cv_text(x, y, f, s, c);
++}
++int32_t amb_gfx_text_w(const felucca_font_t *f, const char *s) { return text_w(f, s); }
++void amb_gfx_fill(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
++{
++    lcd_fill((uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, c);
++}
++void amb_gfx_px_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)
++{
++    uint16_t *q;
++    uint32_t bg;
++    y += cv_oy;
++    if ((uint32_t)x >= cv_w || y < 0 || y >= (int32_t)cv_h || !a)
++        return;
++    q = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
++    if (a >= 16u) {
++        *q = swap16(c);
++        return;
++    }
++    bg = swap16(*q);
++    *q = swap16((uint32_t)(((((c >> 11) * a + (bg >> 11) * (16u - a)) >> 4) << 11) |
++                           (((((c >> 5) & 63u) * a + ((bg >> 5) & 63u) * (16u - a)) >> 4) << 5) |
++                           (((c & 31u) * a + (bg & 31u) * (16u - a)) >> 4)));
++}
++
++/* ------------------------------------------------------------ SLOOP end --- */
++
++static void amb_enter(void)
++{
++    persist_flush_now();                        /* SLOOP's pool is still its own: save it first */
++    amb_on = 1;                                 /* audio ISR now takes the silence path ... */
++    amb_ready = 0;
++    app_init();                                 /* en_init + project_load/apply (uses .ambpool) */
++    enc_hold = 0;
++    led_pos_init();
++    app_ui_init();
++    amb_app_seed_input(amb_host_buttons(), amb_host_keys());
++    amb_ready = 1;                              /* ... then AMB-1's own mixer */
++}
++
++static void amb_leave(void)
++{
++    app_panic();                                /* silence now; AMB-1 still owns the ISR until reset */
++    if (ui_dirty())
++        amb_app_save();                         /* keep the piece when leaving */
++    fm1_delay_ms(20);
++    fm1_reboot();                               /* SLOOP's pool was overwritten: come up cleanly */
++}
++
++int amb_input(uint32_t pressed, uint32_t notes)
++{
++    uint32_t env_bit = 1u << panel.btn[B_ENV];
++    int hold = (fm1_in.buttons & env_bit) != 0 && !(amb_on ? 0 : song.playing);
++    (void)pressed;
++    (void)notes;
++    if (hold) {
++        if (!amb_env_t0)
++            amb_env_t0 = fm1_ms ? fm1_ms : 1u;
++        else if (fm1_ms - amb_env_t0 > 1200u) {
++            amb_env_t0 = 0;
++            if (amb_on)
++                amb_leave();
++            else
++                amb_enter();
++            return 1;
++        }
++    } else {
++        amb_env_t0 = 0;
++    }
++    return amb_on != 0;
++}
++
++void amb_leds(void) { }                         /* app_frame -> plat_leds sets them */
++
++void amb_draw(void) { app_frame(); }            /* upstream ui_frame: input, autosave, draw, leds, speak */
++#endif
+diff --git a/firmware/src/amb_mode.h b/firmware/src/amb_mode.h
+new file mode 100644
+index 0000000..e6bef67
+--- /dev/null
++++ b/firmware/src/amb_mode.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-3.0-only */
++/* AMB-1 as the FM-1's second instrument (third_party/fm1-amb, flake input fm1-amb, MPL-2.0).
++ * The build stages amb.c/amb.h + app.c/app.h/project.c/ui.c in build/amb and links amb.o and
++ * amb_app.o (build.py): only then is FELUCCA_AMB 1 and this file's code compiled. The instrument's
++ * working memory (.ambpool) sits on SLOOP's .pool address: one of the two plays at a time
++ * (app.ld). The upstream app/project/UI run through SLOOP's plat.h shim; only the pixel-blend
++ * helper is bridged to SLOOP's canvas (patches/fm1-amb/0002). */
++#pragma once
++
++#if FELUCCA_AMB
++int amb_input(uint32_t pressed, uint32_t notes);   /* 1: AMB-1 owns the panel this frame (ui_input.c) */
++void amb_draw(void);                               /* its screen, in place of SLOOP's (ui_draw.c) */
++void amb_leds(void);                               /* its panel and key lights (ui_input.c ui_leds) */
++int amb_active(void);                              /* the audio ISR renders AMB-1 (audio.c) */
++void amb_render(int32_t *out_lr, uint32_t n);
++#endif
+diff --git a/firmware/src/audio.c b/firmware/src/audio.c
+index d0c3286..f57e1f3 100644
+--- a/firmware/src/audio.c
++++ b/firmware/src/audio.c
+@@ -28,6 +28,15 @@ static uint32_t scope_w;
+ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
+ {
+     uint32_t i;
++#if FELUCCA_AMB
++    if (amb_active()) {                                 /* AMB-1 has the machine: its own mixer, 24-bit out */
++        amb_render(out, n);
++#if FELUCCA_UAC
++        uac_tap(usb_full_now ? usb_out : out, n);
++#endif
++        return;
++    }
++#endif
+     mix_block(out, n);
+ #if FELUCCA_UAC
+     uac_tap(usb_full_now ? usb_out : out, n);           /* the USB audio input: the master output, or at full level */
+diff --git a/firmware/src/felucca.c b/firmware/src/felucca.c
+index 9b0d354..ca79c93 100644
+--- a/firmware/src/felucca.c
++++ b/firmware/src/felucca.c
+@@ -13,6 +13,10 @@
+ #include "fm1_lcd_hw.h"
+ #include "fm1_cpu1.h"      /* the second core (X0X): started in main.c, used by the render later */
+ #include "felucca_tables.h"
++#ifndef FELUCCA_AMB
++#define FELUCCA_AMB 0            /* 1 when build.py staged and linked AMB-1 (build.sh); amb_mode.h */
++#endif
++#include "amb_mode.h"
+ 
+ #include "libc.c"
+ #include "lcd.c"
+@@ -128,6 +132,9 @@ static int st_prog(uint32_t off, const void *src, uint32_t n)
+ #endif
+ #include "upreset.c"          /* user presets (read in the XIP window; the host test keeps a RAM mirror) */
+ #include "project.c"
++#if FELUCCA_AMB
++#include "amb_mode.c"    /* the second instrument: its panel keys and its screen (amb_mode.h) */
++#endif
+ #if FELUCCA_OTA
+ static uint8_t recovery_active;
+ #define OTA_IDENTITY (recovery_active ? "FM-1_000" : FELUCCA_ID)
+diff --git a/firmware/src/ui_draw.c b/firmware/src/ui_draw.c
+index e2f712b..626ba84 100644
+--- a/firmware/src/ui_draw.c
++++ b/firmware/src/ui_draw.c
+@@ -1051,6 +1051,12 @@ static int vis_shown(void);
+ static uint8_t vis_on, vis_shown_last, vis_name_t;   /* the visualiser (ui_vis.c): on, drawn last frame, its name's time */
+ UI_SMALL static void ui_draw(void)
+ {
++#if FELUCCA_AMB
++    if (amb_active()) {                                 /* the second instrument's screen (amb_mode.c) */
++        amb_draw();
++        return;
++    }
++#endif
+     ui.frame++;
+     pads_tick();
+     if (rec_go) {                                       /* the take started: say so */
+diff --git a/firmware/src/ui_input.c b/firmware/src/ui_input.c
+index b25fbbf..76fc028 100644
+--- a/firmware/src/ui_input.c
++++ b/firmware/src/ui_input.c
+@@ -216,6 +216,12 @@ UI_SMALL static void ui_leds(void)
+     uint8_t nl[FM1_NCOL] = {0}, dl[FM1_NCOL] = {0}, bl[FM1_NCOL] = {0};
+     uint32_t k, c, keys, guide, back;
+     static uint8_t ready;
++#if FELUCCA_AMB
++    if (amb_active()) {
++        amb_leds();
++        return;
++    }
++#endif
+     if (!ready) {
+         led_pos_init();
+         ready = 1;
+@@ -1107,6 +1113,11 @@ UI_SMALL static void ui_input(void)
+     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);
+     int32_t s;
+     int layered;
++#if FELUCCA_AMB
++    if (amb_input(pressed, notes))                      /* AMB-1 has the panel (amb_mode.c): ENV held hands
++                                                         * the machine over, held again gives it back */
++        return;
++#endif
+     enc_hold = 0;                                       /* (panel.c: every knob readable again this pass) */
+     if (pressed || notes)
+         ui_input_ms = fm1_ms;

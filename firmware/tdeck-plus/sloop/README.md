@@ -84,4 +84,4 @@ shows them) and then the four envelope times ATK, DEC, SUS, REL.
 ## Build
 
 Nothing extra: `nix run .#firmware` (or `firmware/tdeck-plus/build.sh`) compiles
-the app into the T-Deck environment through `patches/wadamesh/0013-sloop-app.patch`.
+the app into the T-Deck environment through `patches/wadamesh/`.

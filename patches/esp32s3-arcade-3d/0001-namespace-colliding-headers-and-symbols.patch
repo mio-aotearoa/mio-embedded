@@ -205,19 +205,6 @@ index c957461..d8968e0 100644
  #include <math.h>
  
  // ═══════════════════════════════════════════════════════════════
-diff --git a/physics.h b/physics.h
-index 84d2a3d..7de252d 100644
---- a/physics.h
-+++ b/physics.h
-@@ -19,7 +19,7 @@
- // ═══════════════════════════════════════════════════════════════
- #define SPEED_MULTIPLIER   65.0f   // maxSpeed = SEG_LEN * SPEED_MULTIPLIER (~246 km/h)
- #define ACCEL_TARGET       0.9f    // targetAccel = maxSpeed * ACCEL_TARGET
--#define ACCEL_RAMP         420.0f  // how fast acceleration ramps up (u/s^3)
-+#define ACCEL_RAMP         2500.0f // responsive automatic throttle for the T-Deck (u/s^3)
- #define ACCEL_NEAR_MAX     0.90f   // speed threshold to reduce acceleration
- #define ACCEL_DAMPING      0.97f   // multiplier when approaching maxSpeed (per 60 Hz frame)
- #define FRICTION           0.996f  // friction per 60 Hz frame (~3.3 s coast-down)
 diff --git a/race.cpp b/race.cpp
 index a5ca683..962abab 100644
 --- a/race.cpp
@@ -396,17 +383,10 @@ index f352677..d763c59 100644
  #include <string.h>
  #ifdef AI_DEBUG
 diff --git a/textures.cpp b/textures.cpp
-index 2f28bdd..3d8b980 100644
+index 2f28bdd..747ef0a 100644
 --- a/textures.cpp
 +++ b/textures.cpp
-@@ -11,13 +11,13 @@
-   ═══════════════════════════════════════════════════════════════
- */
- 
--#pragma GCC optimize("O2")
-+#pragma GCC optimize("O1")
- 
- #include "textures.h"
+@@ -17,7 +17,7 @@
  #include "colors.h"
  #include "gfx.h"
  #include "platform.h"

@@ -31,10 +31,10 @@ index 484c510..cf55fd2 100644
   * Create a page root: full width, from just under the status bar to the bottom of the
   * screen, on lv_layer_top, opaque `bg_color`, non-scrollable and CLICKABLE so no press
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index fddf16b..abdab36 100644
+index fddf16b..83b6e39 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -172,6 +172,33 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
+@@ -172,6 +172,39 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
  #include <Utils.h>
  #include <LvglPsramAlloc.h>   // PSRAM-preferred alloc helpers for the map tile cache
  #include "SnakeGame.h"        // Apps → Snake (self-contained game module)
@@ -49,6 +49,9 @@ index fddf16b..abdab36 100644
 +#endif
 +#if WADAMESH_PERIODIC
 +#include "periodic_app.h"      // Apps → Periodic Table: 118 elements, LVGL-drawn grid
++#endif
++#if WADAMESH_RUVIEW
++#include "ruview_app.h"        // Apps → RuView: on-device CSI sensing
 +#endif
 +#if WADAMESH_LOCALSEND
 +#include "localsend_app.h"     // Apps → LocalSend: receive onto the card; send to a peer
@@ -65,10 +68,13 @@ index fddf16b..abdab36 100644
 +#if WADAMESH_VOXELFLIGHT
 +#include "voxel_flight_app.h"  // Apps → Voxel Flight: procedural flyer at panel size
 +#endif
++#if WADAMESH_SLOOP
++#include "sloop_app.h"         // Apps → SLOOP: the FM-1's DIGITAL FM engine, played live
++#endif
  #include "LuaHost.h"          // Lua app host (LUA_APPS.md; Phase 0 spike gate)
  #include "LuaAppHost.h"       // sandboxed Lua apps (LUA_APPS.md Phase 1; self-gated on CAP_LUA_APPS)
  #include "StoreFilter.h"      // Store > Apps search + sort (#863)
-@@ -3222,6 +3249,19 @@ lv_coord_t appPageContentH() {
+@@ -3222,6 +3255,19 @@ lv_coord_t appPageContentH() {
    return (lv_coord_t)(lv_disp_get_ver_res(nullptr) - appPageContentTop());
  }
  
@@ -88,7 +94,7 @@ index fddf16b..abdab36 100644
  lv_obj_t* appPageCreateRoot(uint32_t bg_color) {
    lv_obj_t* root = lv_obj_create(lv_layer_top());
    lv_obj_remove_style_all(root);
-@@ -3352,6 +3392,8 @@ static void batteryTapCb(lv_event_t* e);   // fwd decl (defined near the battery
+@@ -3352,6 +3398,8 @@ static void batteryTapCb(lv_event_t* e);   // fwd decl (defined near the battery
  volatile bool g_usb_files_owns_serial = false;
  static volatile uint32_t g_sd_io_ms = 0;
  static inline void markSdIo() { const uint32_t t = millis(); g_sd_io_ms = t ? t : 1; }
@@ -97,7 +103,7 @@ index fddf16b..abdab36 100644
  
  // Async mesh-request activity: a small spinner glyph in the status bar while a
  // request is sending or awaiting a reply. markMeshRequest() stamps a send; the
-@@ -11618,6 +11660,18 @@ static void applySwipeGesture(int8_t swipe_x, int8_t swipe_y) {
+@@ -11618,6 +11666,18 @@ static void applySwipeGesture(int8_t swipe_x, int8_t swipe_y) {
      else if (swipe_y != 0) SnakeGame::steer(0, swipe_y < 0 ? -1 : 1);
      return;
    }
@@ -116,7 +122,87 @@ index fddf16b..abdab36 100644
    // Every OTHER full-screen app page (Airtime, Spectrum, RF Monitor, Discover, VNC, Remote,
    // Reader) also owns the screen, so swallow the swipe instead of letting it reach the tab
    // switcher behind the page. Making the page root opaque + CLICKABLE only stops CLICKS:
-@@ -68836,7 +68890,9 @@ static void showSubtleNotifyLvgl(const char* text, uint32_t duration_ms) {
+@@ -61135,7 +61195,17 @@ static void updateTrackball(unsigned long now) {
+ 
+   // ---- Snake game ----
+   // While Snake is open the trackball steers it (no soft cursor on that page).
+-  if (SnakeGame::isOpen() || luaAppIsOpen()) {
++  if (SnakeGame::isOpen() || luaAppIsOpen()
++#if WADAMESH_ARCADE3D
++      || Arcade3dApp::isOpen()
++#endif
++#if WADAMESH_VOXELFLIGHT
++      || VoxelFlightApp::isOpen()
++#endif
++#if WADAMESH_SLOOP
++      || SloopApp::isOpen()
++#endif
++  ) {
+     if (!lv_obj_has_flag(s_tb_cursor, LV_OBJ_FLAG_HIDDEN))
+       lv_obj_add_flag(s_tb_cursor, LV_OBJ_FLAG_HIDDEN);
+     // The centre button was simply dropped here, so a Lua app could be steered
+@@ -61153,8 +61223,25 @@ static void updateTrackball(unsigned long now) {
+       if (g_lv.task) g_lv.task->noteUserInput();
+     }
+     s_tb_click_prev_app = click_now;
++#if WADAMESH_ARCADE3D
++    static bool s_tb_click_prev_arcade = false;
++    if (Arcade3dApp::isOpen() && click_now && !s_tb_click_prev_arcade) {
++      Arcade3dApp::press();
++      if (g_lv.task) g_lv.task->noteUserInput();
++    }
++    s_tb_click_prev_arcade = click_now;
++#endif
+     if (moved && (dx != 0 || dy != 0)) {
+       if (luaAppIsOpen()) luaAppSteer(dx, dy);
++#if WADAMESH_ARCADE3D
++      else if (Arcade3dApp::isOpen()) Arcade3dApp::steer(dx, dy);
++#endif
++#if WADAMESH_VOXELFLIGHT
++      else if (VoxelFlightApp::isOpen()) VoxelFlightApp::steer(dx, dy);
++#endif
++#if WADAMESH_SLOOP
++      else if (SloopApp::isOpen()) SloopApp::steer(dx, dy);
++#endif
+       else                SnakeGame::steer(dx, dy);
+       if (g_lv.task) g_lv.task->noteUserInput();
+     }
+@@ -67070,6 +67157,34 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+ #if defined(HAS_TDECK_KEYBOARD) || defined(HAS_M9_KEYBOARD)
+   // Any key other than the lock key (space) aborts a pending lock countdown.
+   if (s_locking_deadline && key != ' ') cancelLockingCountdown();
++#endif
++#if WADAMESH_ARCADE3D
++  // The fullscreen racer owns the physical keyboard while it is open: Enter
++  // confirms/starts, Q or Backspace exits, and unrelated shortcuts cannot
++  // reach the UI hidden behind the game page.
++  if (Arcade3dApp::isOpen()) {
++    if (key == 0x0D || key == 0x0A || key == LV_KEY_ENTER) Arcade3dApp::press();
++    else if (key == 'q' || key == 'Q' || key == 0x08 || key == 27) Arcade3dApp::dismiss();
++    if (g_lv.task) g_lv.task->noteUserInput();
++    return;
++  }
++#endif
++#if WADAMESH_VOXELFLIGHT
++  // Voxel Flight is fullscreen while open: Q, Backspace or Esc exits.
++  if (VoxelFlightApp::isOpen()) {
++    if (key == 'q' || key == 'Q' || key == 0x08 || key == 27) VoxelFlightApp::dismiss();
++    if (g_lv.task) g_lv.task->noteUserInput();
++    return;
++  }
++#endif
++#if WADAMESH_SLOOP
++  // SLOOP owns the keyboard while it is open: its keys are the notes (and
++  // Backspace / Esc closes it), so no shortcut reaches the UI behind it.
++  if (SloopApp::isOpen()) {
++    SloopApp::key(key);
++    if (g_lv.task) g_lv.task->noteUserInput();
++    return;
++  }
+ #endif
+   // The on-screen keyboard is never shown on the T-Deck, but a textarea is still
+   // bound to it on focus — that binding is our target.
+@@ -68836,7 +68951,9 @@ static void showSubtleNotifyLvgl(const char* text, uint32_t duration_ms) {
    }
  
    if (!s_notify_chip) {
@@ -127,7 +213,7 @@ index fddf16b..abdab36 100644
      lv_obj_remove_style_all(s_notify_chip);
      lv_obj_set_size(s_notify_chip, LV_SIZE_CONTENT, LV_SIZE_CONTENT);  // hugs the text
      lv_obj_set_style_bg_opa(s_notify_chip, LV_OPA_90, LV_PART_MAIN);
-@@ -72881,6 +72937,30 @@ enum AppDrawerAction {
+@@ -72881,6 +72998,36 @@ enum AppDrawerAction {
    APPACT_SOUND,
    APPACT_DRONE,
    APPACT_PHOTOS,
@@ -139,6 +225,9 @@ index fddf16b..abdab36 100644
 +#endif
 +#if WADAMESH_PERIODIC
 +  APPACT_PERIODIC,
++#endif
++#if WADAMESH_RUVIEW
++  APPACT_RUVIEW,
 +#endif
 +#if WADAMESH_LOCALSEND
 +  APPACT_LOCALSEND,
@@ -155,10 +244,13 @@ index fddf16b..abdab36 100644
 +#if WADAMESH_VOXELFLIGHT
 +  APPACT_VOXELFLIGHT,
 +#endif
++#if WADAMESH_SLOOP
++  APPACT_SLOOP,
++#endif
    APPACT_LUA_BASE = 100,   // APPACT_LUA_BASE + i = installed Lua app s_lua_inst[i]
  };
  // OTP Messenger (app drawer -> APPACT_OTP): the screens; protocol in OtpCore.cpp.
-@@ -73013,7 +73093,10 @@ static const AppTileDef k_app_tiles[] = {
+@@ -73013,7 +73160,10 @@ static const AppTileDef k_app_tiles[] = {
  #endif
    { UI_ICON_SLIDERS_HORIZONTAL, "Settings",  APPACT_SETTINGS,  HUE_SYS },     // "!" when an update waits
  #if defined(MULTI_TRANSPORT_COMPANION) && CAP_WEB_BROWSER
@@ -170,7 +262,7 @@ index fddf16b..abdab36 100644
  #endif
  #if CAP_FILESYSTEM || defined(TLORA_PAGER)
    { UI_ICON_FOLDER,             "Files",     APPACT_FILES,     HUE_SYS },
-@@ -73028,6 +73111,27 @@ static const AppTileDef k_app_tiles[] = {
+@@ -73028,6 +73178,33 @@ static const AppTileDef k_app_tiles[] = {
    { UI_ICON_GAMEPAD_2,          "Snake",     APPACT_SNAKE,     HUE_MSG },     // native snake (Lua boards install it from the Store)
  #else
    { UI_ICON_STORE,              "Store",     APPACT_STORE,     HUE_MSG },     // Lua app store
@@ -184,6 +276,9 @@ index fddf16b..abdab36 100644
 +#if WADAMESH_PERIODIC
 +  { UI_ICON_LAYOUT_GRID,        "Elements",  APPACT_PERIODIC,  HUE_SYS },     // periodic table, tap for details
 +#endif
++#if WADAMESH_RUVIEW
++  { UI_ICON_RADAR,              "RuView",    APPACT_RUVIEW,    HUE_MSG },     // on-device CSI sensing
++#endif
 +#if WADAMESH_LOCALSEND
 +  { UI_ICON_SHARE_2,            "LocalSend",  APPACT_LOCALSEND, HUE_SYS },     // receive / send on the LAN (HTTP)
 +#endif
@@ -195,10 +290,13 @@ index fddf16b..abdab36 100644
 +#endif
 +#if WADAMESH_VOXELFLIGHT
 +  { UI_ICON_COMPASS,            "Voxel",      APPACT_VOXELFLIGHT, HUE_MSG },   // procedural voxel flight
++#endif
++#if WADAMESH_SLOOP
++  { UI_ICON_AUDIO_LINES,       "SLOOP",      APPACT_SLOOP,     HUE_MSG },     // FM synthesis, SLOOP's DIGITAL engine
  #endif
    { UI_ICON_HOUSE,              "Home",      APPACT_CMDCENTER, HUE_SYS },     // back to the Home widgets
    { UI_ICON_POWER,              "Power",     APPACT_POWER,     kAppHueDanger },
-@@ -73417,6 +73521,9 @@ static void appLaunch(int act, lv_event_t* e) {
+@@ -73417,6 +73594,9 @@ static void appLaunch(int act, lv_event_t* e) {
  #endif
  #if defined(MULTI_TRANSPORT_COMPANION) && CAP_WEB_BROWSER
      case APPACT_READER:    openReaderPage();     return;   // on-device text browser (no proxy)
@@ -208,7 +306,7 @@ index fddf16b..abdab36 100644
  #endif
      case APPACT_ADVERT:    openAdvertModalCb(e);  return;
      case APPACT_POWER:     openPowerMenu();      return;
-@@ -73428,6 +73535,27 @@ static void appLaunch(int act, lv_event_t* e) {
+@@ -73428,6 +73608,33 @@ static void appLaunch(int act, lv_event_t* e) {
  #else
      case APPACT_SNAKE:     SnakeGame::launch();  return;
  #endif
@@ -220,6 +318,9 @@ index fddf16b..abdab36 100644
 +#endif
 +#if WADAMESH_PERIODIC
 +    case APPACT_PERIODIC:  PeriodicApp::launch(); return;  // 118 elements, tap for details
++#endif
++#if WADAMESH_RUVIEW
++    case APPACT_RUVIEW:    RuViewApp::launch(); return;    // on-device CSI sensing
 +#endif
 +#if WADAMESH_LOCALSEND
 +    case APPACT_LOCALSEND: LocalSendApp::launch(); return; // receive onto the card; send to a peer
@@ -233,10 +334,13 @@ index fddf16b..abdab36 100644
 +#if WADAMESH_VOXELFLIGHT
 +    case APPACT_VOXELFLIGHT: VoxelFlightApp::launch(); return; // procedural flyer at panel size
 +#endif
++#if WADAMESH_SLOOP
++    case APPACT_SLOOP:     SloopApp::launch();   return;  // FM synth: SLOOP's DIGITAL engine
++#endif
  #if defined(HAS_TOUCH_UI)
      case APPACT_TERMINAL:  homeTerminalCb(e);    return;
  #endif
-@@ -105038,3 +105166,23 @@ bool wadaZeroUiWantsKeys() {
+@@ -105038,3 +105245,23 @@ bool wadaZeroUiWantsKeys() {
  // The Phosphor look is on: the Cardputer Zero front end draws scanlines over it.
  bool wadaZeroPhosphor() { return s_look_more && s_look_style == TOUCH_LOOK_PHOSPHOR; }
  #endif

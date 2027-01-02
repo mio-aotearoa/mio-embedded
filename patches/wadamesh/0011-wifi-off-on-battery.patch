@@ -144,10 +144,10 @@ index 2cf3462..c2a29cf 100644
   * Use after changing SSID/PWD or after Set* writes from another task/context —
   * avoids calling WiFi.disconnect/begin from an LVGL event handler. */
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index 7c0a5cd..96cfa2e 100644
+index b60ca18..654c5b5 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -3376,6 +3376,11 @@ static void settingsSubPageClose(void (*close_fn)()) {
+@@ -3382,6 +3382,11 @@ static void settingsSubPageClose(void (*close_fn)()) {
    updateGlobalStatusBar();
  }
  static const char* tsBlockReason();    // fwd decl (defined near idle-sleep hooks)
@@ -159,7 +159,7 @@ index 7c0a5cd..96cfa2e 100644
  static const char* tsWakeReasonStr(touchSleep::WakeReason r);  // fwd decl (defined near idle-sleep hooks)
  static void batteryTapCb(lv_event_t* e);   // fwd decl (defined near the battery chart) — Settings "Battery" button reuses it
  
-@@ -23335,6 +23340,18 @@ static void sleepIdleToggleCb(lv_event_t* e) {
+@@ -23341,6 +23346,18 @@ static void sleepIdleToggleCb(lv_event_t* e) {
    if (g_lv.task) g_lv.task->showAlert(on ? TR("Battery saver on") : TR("Battery saver off"), 1200);
  }
  
@@ -178,7 +178,7 @@ index 7c0a5cd..96cfa2e 100644
  // Hard-lock (not just dim) when the screen idles off, so the touchscreen is
  // inert until a deliberate unlock. Cached in s_lock_on_screen_off so the loop's
  // idle check never hits NVS.
-@@ -25471,6 +25488,13 @@ static void buildBatteryPage() {
+@@ -25477,6 +25494,13 @@ static void buildBatteryPage() {
                   false,
  #endif
                   sleepIdleToggleCb);
@@ -192,7 +192,7 @@ index 7c0a5cd..96cfa2e 100644
  #if defined(TLORA_PAGER)
      // The percentage is the fuel gauge's own state of charge, not a voltage curve:
      // nothing to calibrate (and "hold to reset" has no key equivalent here).
-@@ -69256,6 +69280,8 @@ static void refreshSettingsSectionSubtitles() {
+@@ -69282,6 +69306,8 @@ static void refreshSettingsSectionSubtitles() {
      const int re = wifiConfigGetRadioEnabled() ? 1 : 0;
      if (!re) {
        lv_label_set_text(g_set_sec_sub[SEC_WIFI], TR("Radio off"));
@@ -201,7 +201,7 @@ index 7c0a5cd..96cfa2e 100644
      } else if (WiFi.status() == WL_CONNECTED) {
        IPAddress ip = WiFi.localIP();
        lv_label_set_text_fmt(g_set_sec_sub[SEC_WIFI], "%s · %d.%d.%d.%d",
-@@ -69279,6 +69305,10 @@ static void refreshSettingsSectionSubtitles() {
+@@ -69305,6 +69331,10 @@ static void refreshSettingsSectionSubtitles() {
    if (g_set_modal.wifi_sta_status_l) {
      if (!wifiConfigGetRadioEnabled()) {
        lv_label_set_text(g_set_modal.wifi_sta_status_l, TR("Wi-Fi is off."));
@@ -212,7 +212,7 @@ index 7c0a5cd..96cfa2e 100644
      } else {
        char line[160];
        const int st = static_cast<int>(WiFi.status());
-@@ -75002,6 +75032,19 @@ static bool tsWifiOff() {
+@@ -75046,6 +75076,19 @@ static bool tsWifiOff() {
  static bool tsBleOff()     { return true; }   // Bluetooth on is fine (see tsWifiOff); a connected app is a client
  // tsOnBattery: true when NOT on USB power (charging, or full and held by the charger).
  static bool tsOnBattery()  { return !batteryOnExternalPower(batteryMvSmoothed()); }
@@ -232,7 +232,7 @@ index 7c0a5cd..96cfa2e 100644
  // tsMeshIdle: true when the radio is NOT mid-receive (preamble→RxDone race guarded),
  // AND no outbound packet / retry / contact write is due now. Future retry and
  // write deadlines are allowed to use the timed idle-power-saving path.
-@@ -100935,6 +100978,14 @@ static void sdHealthTick() {
+@@ -100979,6 +101022,14 @@ static void sdHealthTick() {
  
  void UITask::loop() {
    unsigned long now = millis();

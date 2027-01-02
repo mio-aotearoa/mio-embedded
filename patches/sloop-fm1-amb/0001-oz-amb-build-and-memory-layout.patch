@@ -1,0 +1,215 @@
+diff --git a/firmware/app.ld b/firmware/app.ld
+index 389398c..9d5713b 100644
+--- a/firmware/app.ld
++++ b/firmware/app.ld
+@@ -34,6 +34,13 @@ SECTIONS
+     _data_load = LOADADDR(.data);
+     .bss (NOLOAD) : { _bss_start = .; *(.bss*) *(.sbss*) *(COMMON) . = ALIGN(4); _bss_end = .; } > RAM
+     .pool (NOLOAD) : { _pool_start = .; *(.pool*) . = ALIGN(4); _pool_end = .; } > POOL
++    /* AMB-1's working memory (amb.c, EN_POOL): the same address as .pool. Only one instrument plays
++     * at a time, and SLOOP restarts when the panel switches back (build.py renames
++     * amb.o's .pool to .ambpool so the *(.pool*) glob above does not take it). */
++    .ambpool 0x01C20000 (NOLOAD) : { _ambpool_start = .; *(.ambpool) . = ALIGN(4); _ambpool_end = .; } > POOL
++    /* the 240x144 canvas must not share bytes with .ambpool: it starts just past its end and
++     * stays outside .pool, so the upstream AMB-1 UI and the engine render at the same time. */
++    .canvas 0x01C602A8 (NOLOAD) : { _canvas_start = .; *(.canvas*) . = ALIGN(4); _canvas_end = .; } > POOL
+     /* (SLOOP 2.8.3) .noinit.c1bar (fm1_cpu1.h, one core until power-off) after the others: none of them moves */
+     .noinit (NOLOAD) : { *(.noinit) *(.noinit.*) } > NOINIT
+     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
+diff --git a/firmware/hal/fm1_flash.h b/firmware/hal/fm1_flash.h
+index 961cf25..aebb4d4 100644
+--- a/firmware/hal/fm1_flash.h
++++ b/firmware/hal/fm1_flash.h
+@@ -45,14 +45,17 @@ static inline void *fl_far(void *p) { void *volatile q = p; return q; }
+ #define FL_FM6_LO       0x000E5000u                /* the FM6 patch bank (fm6_bank.c), A / B sectors; SLOOP 2.4 */
+ #define FL_FM6_HI       0x000E7000u
+ #define FL_USR4_LO      0x000E7000u                /* the user sample slot USR4 (eng_sample.c), 80 KiB; SLOOP 2.4 */
+-#define FL_USR4_HI      0x000FB000u                /* (0xFB000..0xFBFFF stays free) */
++#define FL_USR4_HI      0x000FB000u
++#define FL_AMB_LO       0x000FB000u                /* AMB-1's project (amb_mode.c): the free sector */
++#define FL_AMB_HI       0x000FC000u
+ /* [off, off + n) inside [lo, hi), without wrapping: off + n can overflow, and
+  * the 1 MiB part ignores the high address bits, so a wrapped range lands low. */
+ #define FL_IN(off, n, lo, hi) ((uint32_t)(off) >= (lo) && (uint32_t)(off) <= (hi) && \
+                                (uint32_t)(n) <= (hi) - (uint32_t)(off))
+ /* Felucca's own store (projects, user samples; settings; the FM6 bank) */
+ #define FL_STORE_OK(off, n) (FL_IN(off, n, FL_DATA_LO, FL_DATA_HI) || FL_IN(off, n, FL_GLOB_LO, FL_GLOB_HI) || \
+-                             FL_IN(off, n, FL_FM6_LO, FL_FM6_HI) || FL_IN(off, n, FL_USR4_LO, FL_USR4_HI))
++                             FL_IN(off, n, FL_FM6_LO, FL_FM6_HI) || FL_IN(off, n, FL_USR4_LO, FL_USR4_HI) || \
++                             FL_IN(off, n, FL_AMB_LO, FL_AMB_HI))
+ /* Where the RAM driver may erase / program. The app build allows only its own
+  * data regions; the update loader (firmware/loader) defines its own window. */
+ #ifndef FL_RANGE_OK
+diff --git a/firmware/src/arranger_scene.c b/firmware/src/arranger_scene.c
+index 1495a7e..60e0836 100644
+--- a/firmware/src/arranger_scene.c
++++ b/firmware/src/arranger_scene.c
+@@ -47,7 +47,7 @@ static void arrangement_apply(uint32_t scene)
+ 
+ /* ---- song mode keeps the loop you made: PLAY in song mode puts it aside (each section then plays
+  * over the tracks), STOP (or the song's end) brings it back */
+-static project_t song_keep __attribute__((section(".pool")));
++static project_t song_keep __attribute__((section(".lowram")));   /* AMB-1 canvas needs the pool below .ambpool's end */
+ static uint8_t song_kept;
+ static void song_backup(void)                  /* (audio ISR: seq_start) */
+ {
+diff --git a/firmware/src/gfx.c b/firmware/src/gfx.c
+index 298d8b5..0790905 100644
+--- a/firmware/src/gfx.c
++++ b/firmware/src/gfx.c
+@@ -27,8 +27,9 @@ typedef struct {               /* proportional, see tools/gen_font.py */
+ } felucca_font_t;
+ #include "felucca_font.h"
+ 
+-#define CV_MAX (240u * 124u)      /* the graph strip is 240 x 124 */
+-static uint16_t cv_px[CV_MAX] __attribute__((section(".pool")));
++#define CV_MAX (240u * 144u)      /* the graph strip is 240 x 124; AMB-1's main band is 240 x 144 */
++/* .canvas: after AMB-1's .ambpool at 0x01C20000 (app.ld), so drawing and audio never share bytes */
++static uint16_t cv_px[CV_MAX] __attribute__((section(".canvas")));
+ static uint32_t cv_w, cv_h;
+ static int32_t cv_oy;            /* y offset for graph drawing */
+ 
+diff --git a/firmware/src/project.c b/firmware/src/project.c
+index 2a893d7..db4add0 100644
+--- a/firmware/src/project.c
++++ b/firmware/src/project.c
+@@ -692,7 +692,7 @@ UI_SMALL static void project_load(uint32_t slot)
+  * ~50 ms: never while something plays); loaded at power-on (autosave_resume) */
+ #define AUTOSAVE_IDLE 2500u                    /* ms without input */
+ #define AUTOSAVE_GAP 20000u                    /* ms between two saves at least */
+-static project_t autosave_buf __attribute__((section(".pool")));
++static project_t autosave_buf;   /* .bss: AMB-1's 240x144 canvas needs the pool room */
+ static uint32_t autosave_hash, autosave_ms, autosave_checked;
+ 
+ UI_SMALL static int audio_quiet(void)
+diff --git a/firmware/src/ui_vis.c b/firmware/src/ui_vis.c
+index 6099a1a..b9ca59d 100644
+--- a/firmware/src/ui_vis.c
++++ b/firmware/src/ui_vis.c
+@@ -15,12 +15,12 @@ static const char *const VIS_NAME[VIS_N] = {"OSCILLOSCOPE", "SPECTRUM", "SPECTRO
+ #define VIS_FFT 512u
+ #define VIS_SG_W 48u                                /* spectrogram: 48 columns of 5 px, 72 rows of 3 px */
+ #define VIS_SG_H 72u
+-static int16_t vis_re[VIS_FFT] __attribute__((section(".pool"))), vis_im[VIS_FFT] __attribute__((section(".pool")));
++static int16_t vis_re[VIS_FFT], vis_im[VIS_FFT];   /* .bss: AMB-1's 240x144 canvas needs the pool room */
+ #include "scratch.h"                                /* sloop-lab: this frame's scope snapshot, in the shared scratch */
+ #define vis_l (main_scratch.vis[0])
+ #define vis_r (main_scratch.vis[1])
+ _Static_assert(sizeof main_scratch.vis[0] == VIS_FFT * sizeof(int16_t), "the scratch holds the snapshot");
+-static uint8_t vis_sg[VIS_SG_H][VIS_SG_W] __attribute__((section(".pool")));
++static uint8_t vis_sg[VIS_SG_H][VIS_SG_W];   /* .bss: AMB-1's 240x144 canvas needs the pool room */
+ static uint8_t vis_lj[3][256][2];                   /* Lissajous: the last three frames' points */
+ static struct {
+     int32_t scale, ljscale, peak;                   /* auto-scales (smoothed peaks), this frame's peak */
+diff --git a/tools/build.py b/tools/build.py
+index 9297331..b4c7c0e 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -37,7 +37,7 @@ APP_SLOT = fm1pkg_make.APP_SLOT
+ LOADER_LOAD = 0x01C0A800
+ LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
+ DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
+-CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
++CFLAGS = ["-Oz", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
+ LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
+ 
+ # SDK files of AC79NN_SDK_V1.2.1_2023-12-13 (the tested version)
+@@ -187,14 +187,28 @@ def build_app():
+     flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
+     if VERSION:
+         flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
++    amb = OUT / "amb" / "amb.c"     # AMB-1, staged from third_party/fm1-amb by build.sh (absent: no AMB)
++    if amb.exists():
++        # its 262 KB of working buffers go to .ambpool, which app.ld overlays on .pool (one plays at a time)
++        flags.append("-DFELUCCA_AMB=1")
++        flags.append('-DEN_POOL_SECTION=".ambpool"')
++        flags.append("-Ibuild/amb")
+     tc_all(("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
+            ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
+            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
+            ("cc", "-c", FW / "hal" / "fm1_cpu1.S", "-o", OUT / "fm1_cpu1.o"),
+            ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
++    objs = [OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o", OUT / "fm1_cpu1.o", OUT / "felucca.o"]
++    if amb.exists():
++        # the AC79's single-precision FPU (the instrument is float only, as on its own FM-1 build)
++        tc("cc", *flags, "-mfprev1", "-c", amb, "-o", OUT / "amb.o")
++        objs.append(OUT / "amb.o")
++        amb_app = OUT / "amb" / "amb_app.c"    # AMB-1's own app/project/UI (staged from third_party/fm1-amb)
++        if amb_app.exists():
++            tc("cc", *flags, "-mfprev1", "-c", amb_app, "-o", OUT / "amb_app.o")
++            objs.append(OUT / "amb_app.o")
+     elf = OUT / "felucca.elf"
+-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+-       OUT / "fm1_cpu1.o", OUT / "felucca.o", "-o", elf)
++    tc("pi32v2/bin/ld", "-T", FW / "app.ld", *objs, "-o", elf)
+     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
+         (OUT / sect).unlink(missing_ok=True)
+     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
+@@ -256,7 +270,8 @@ def check(img, syms, dis, rt):
+         mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
+         return int(mm.group(1), 16) if mm else 0
+     bss = sym("_bss_end") - 0x01C08000
+-    pool = sym("_pool_end") - sym("_pool_start")
++    pool_end = max(sym("_pool_end"), sym("_canvas_end"))   # include the canvas fixed past .ambpool
++    pool = pool_end - sym("_pool_start")
+     lowram = sym("_lr_end") - sym("_lr_start")    # the SRAM below the RAM region (app.ld .lowram), up to 0x01C07F00
+     notes.append(f"image {len(img)} B; RAM .data+.bss {bss} B of 98304; lowram {lowram} B of "
+                  f"{0x01C07F00 - sym('_lr_start')}; pool {pool} B of {0x54000}")
+@@ -264,6 +279,10 @@ def check(img, syms, dis, rt):
+         errors.append("RAM region overflow")
+     if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
+         errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
++    if sym("_ambpool_end") and sym("_canvas_start") < sym("_ambpool_end"):
++        errors.append("canvas overlaps AMB-1 pool")
++    if sym("_canvas_start") and sym("_pool_end") > sym("_canvas_start"):
++        errors.append(f"SLOOP pool overlaps canvas by {sym('_pool_end') - sym('_canvas_start')} B")
+     return errors, notes
+ 
+ 
+diff --git a/tools/gen_font.py b/tools/gen_font.py
+index 9fe3a53..d60c212 100644
+--- a/tools/gen_font.py
++++ b/tools/gen_font.py
+@@ -15,18 +15,21 @@ instead of 21504), the glyph's rows one after the other, high bit first, each
+ glyph from a whole byte, and marked bits = 1; an anti-aliased one (TTF) stays at
+ 2 pixels per byte (high nibble first), alpha 0..15, bits = 0 (gfx.c cv_text).
+ """
++import os
+ import sys
+ from pathlib import Path
+ 
+ from PIL import Image, ImageDraw, ImageFont
+ 
+ FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
++EXTRA_FONTS = Path(os.environ["SLOOP_EXTRA_FONTS"]) if os.environ.get("SLOOP_EXTRA_FONTS") else None
+ # (name, file, px, scale, pixel, first, last): pixel fonts are rendered without
+ # anti-aliasing at their design size and enlarged by an integer factor
+ # SLOOP 2.6: Terminus Bold (the same 8 x 16 cell and advances as the regular one: no layout moves), drawn in
+ # capitals only (gfx.c glyph); the regular ter-u16n.bdf stays for the web editor's font (gen_webfont.py)
+ SIZES = [("S", "ter-u16b.bdf", 16, 1, True, 32, 255),   # Latin-1 (Hügelton needs the umlaut)
+-         ("L", "ter-u16b.bdf", 16, 2, True, 32, 95)]   # values / titles: digits, signs, capitals
++         ("L", "ter-u16b.bdf", 16, 2, True, 32, 95),   # values / titles: digits, signs, capitals
++         ("XS", "ter-u12n.bdf", 12, 1, True, 32, 126)]  # AMB-1's small labels (from fm1-base)
+ PAD = 2
+ 
+ 
+@@ -101,10 +104,17 @@ def render_bdf(path, scale, first, last):
+     return ch * scale, out
+ 
+ 
++def font_path(ttf):
++    p = FONTS / ttf
++    if not p.exists() and EXTRA_FONTS is not None:
++        p = EXTRA_FONTS / ttf
++    return p
++
++
+ def render(ttf, px, scale, pixel, first, last):
+     if ttf.endswith(".bdf"):
+-        return render_bdf(FONTS / ttf, scale, first, last)
+-    font = ImageFont.truetype(str(FONTS / ttf), px)
++        return render_bdf(font_path(ttf), scale, first, last)
++    font = ImageFont.truetype(str(font_path(ttf)), px)
+     feats = None if pixel else ["tnum"]
+     asc, desc = font.getmetrics()
+     top = max(0, font.getbbox("A8|(", features=feats)[1] - 1)

@@ -1,3 +1,5 @@
+diff --git a/src/helpers/ClockFloorRTC.h b/src/helpers/ClockFloorRTC.h
+index c279d38..c7af122 100644
 --- a/src/helpers/ClockFloorRTC.h
 +++ b/src/helpers/ClockFloorRTC.h
 @@ -79,7 +79,15 @@ public:

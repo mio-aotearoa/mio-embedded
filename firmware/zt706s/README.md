@@ -33,7 +33,7 @@ waveform; the generator repeats it at the preset's own pitch.
   T-Deck app uses (`firmware/tdeck-plus/sloop/`). `firmware/zt706s/sloop_source.c`
   finds the loudest part of the note, waits for a glide to end, asks the engine
   for the pitch, takes one cycle there and scales it to the full code range.
-* `patches/OpenOSC/0003` adds the page and the load; `patches/sloop-fm1` builds
+* `patches/OpenOSC/0002` adds the page and the load; `patches/sloop-fm1` builds
   the pure-DSP engines only (no sample ROM, no arena, no drums).
 * `firmware/zt706s/build.sh` generates SLOOP's tables into
   `build/zt706s/sloop/felucca_tables.h` before PlatformIO runs.
@@ -66,7 +66,7 @@ drum loop at the break's tempo.
   slice, renders it through CHOPPAH's playback context at its own tempo and
   resamples it into the module's 255-point Arbitrary table. Its working memory
   is in the `.drum` AXI section because DTCM is full.
-* `patches/OpenOSC/0004` adds the DRUM page and the load into the Arbitrary
+* `patches/OpenOSC/0003` adds the DRUM page and the load into the Arbitrary
   waveform.
 
 Limits: the generator module is an external module on USART3 at 9600 baud and

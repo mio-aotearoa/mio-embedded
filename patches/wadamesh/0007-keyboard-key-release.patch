@@ -174,9 +174,11 @@ index 37c197e..dd4b079 100644
    LatchedModifier symbol_;
    LatchedModifier alt_;
    // Shift latches like the other two (#344). It used to be a bare "is it held"
+diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
+index ba21004..bcd8c96 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -67162,6 +67162,17 @@
+@@ -67029,6 +67029,17 @@ void appPageBindTextField(lv_obj_t* ta) {
    }
  }
  
@@ -194,7 +196,7 @@ index 37c197e..dd4b079 100644
  static void handleHwKey(int key) {
    if (key != ' ') s_hw_last_space_ms = 0;
    if (!g_lv.keyboard) return;
-@@ -102502,6 +102513,13 @@
+@@ -102315,6 +102326,13 @@ void UITask::loop() {
      if (_screen_off) tdeckKeyboardDiscardModifiers();
      handleHwKey(key);
    }

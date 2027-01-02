@@ -30,7 +30,7 @@
 #include <string.h>
 #include <strings.h>  // strcasecmp
 
-// Exposed by the wadamesh patch (patches/wadamesh/0001-kiwix-app.patch): the
+// Exposed by the wadamesh patch (patches/wadamesh/0003-app-pages-and-drawer.patch): the
 // Reader's own page opener, so articles get the native reader, not a second one.
 extern "C" void wadameshOpenReaderUrl(const char* url);
 

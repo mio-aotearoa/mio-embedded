@@ -1,3 +1,4 @@
-0001-manual-steer-no-lateral-autopilot.patch
-0002-tdeck-host-hints.patch
-0003-ext-ram-render-buffers.patch
+0001-namespace-colliding-headers-and-symbols.patch
+0002-tdeck-throttle-and-opt.patch
+0003-tdeck-host-hints.patch
+0004-ext-ram-render-buffers.patch

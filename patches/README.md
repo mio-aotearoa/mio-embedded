@@ -26,99 +26,99 @@ Do not land pure formatting-only diffs in patches.
 ## wadamesh (`jade-on-mesh/wadamesh-tak`)
 
 * `0001-apps-build-wiring.patch` — the T-Deck env: single-slot partition table,
-  include paths and `build_src_filter` for every app plus the arcade/voxel
-  engines, `WADAMESH_*` guards, and `CAP_OTA 0` (USB-only updates).
-* `0002-app-pages-and-drawer.patch` — `appPageBarCover()` /
-  the `appPageBindTextField()` declaration) and the firmware's status helper, the drawer tiles and
-  `appLaunch` cases for the apps under `firmware/tdeck-plus/`, trackball/swipe
-  steering for the games, the Kiwix → Reader bridge, `wadameshShowAlert`, and
-  the system-layer notification chip.
-* `0003-reader-fetch-and-progress.patch` — the Reader's own redirect loop (up to
-  4 hops, absolute and relative), live fetch-stage labels, the bigger raw
-  buffer, and the shared Web font picker.
-* `0004-keyboard-ime-and-back.patch` — the page text-field binding
-  (`appPageBindTextField()`) and the physical-keyboard routing into it, CJK IME
-  hooks for Space / Enter / printable keys, and the
-  status-bar back gesture (tap, not touch-down) for every full-screen page.
-* `0005-sd-format-menu.patch` — the FAT32 / exFAT chooser behind SD format and
-  the deferred format applying the chosen option.
-* `0006-wifi-off-on-battery.patch` — Settings → Battery → “Wi‑Fi off on battery”
+  `CAP_OTA 0` (USB-only updates), `WADAMESH_*` guards, include paths and
+  `build_src_filter` for every app (Kiwix, IME, ESP-AI, Elements, RuView,
+  LocalSend, Download, Browser with Lexbor `multi_res.c` excluded, OutRun,
+  Voxel, SLOOP).
+* `0002-no-exceptions.patch` — fleet-wide `-fno-exceptions`: no file in this
+  firmware or its apps has a `try`/`catch`, and the unwind tables alone filled
+  239 KB of the app slot.
+* `0003-app-pages-and-drawer.patch` — `AppPage.h` helpers (`appPageBarCover()`,
+  `appPageBindTextField()` declaration, `appPageSetStatusBarVisible()`), status
+  and alert helpers (`meshcomodMarkSdIo`, `wadameshShowAlert`, system-layer
+  notification chip), Kiwix → Reader bridge (`wadameshOpenReaderUrl`), drawer
+  tiles and `appLaunch` cases for all apps under `firmware/tdeck-plus/`, and
+  fullscreen swipe/trackball/keyboard routing for OutRun, Voxel, and SLOOP.
+* `0004-reader-fetch-and-progress.patch` — Reader fetch via shared `HttpFetch`
+  (with redirect fallback on non-T-Deck envs), live fetch-stage labels, 512 KB
+  raw buffer cap, and the shared `readerWebFont()` picker.
+* `0005-share-public-tls-roots.patch` — Lua TLS worker uses shared
+  `common/tls_roots.h` instead of duplicating `kLuaTlsRoots`.
+* `0006-keyboard-ime-and-page-input.patch` — `appPageBindTextField()`
+  implementation, physical-keyboard routing into bound page fields, and CJK IME
+  hooks for Space / Enter / printable keys.
+* `0007-keyboard-key-release.patch` — key-release ring in `TDeckKeyboard*` and
+  `handleHwKeyUp()` for apps that hold notes while a key is down (SLOOP).
+* `0008-statusbar-back-tap-gesture.patch` — status-bar back gesture fires on
+  tap release (with drag slop and hold-time guard) instead of touch-down, so
+  scrolls starting near the bar do not exit full-screen pages.
+* `0009-sd-format-menu.patch` — FAT32 / exFAT chooser behind SD format and the
+  deferred format applying the chosen option.
+* `0010-boot-prefs-direct-open.patch` — opens preference snapshots directly in
+  `SdNvsPrefs.cpp`, avoiding a redundant `fs->exists()` stat before `open()`.
+* `0011-wifi-off-on-battery.patch` — Settings → Battery → “Wi‑Fi off on battery”
   (default on). Runtime hold gates `wifiConfigWantsWifi()`; USB clears it, and
   `test/test_touch_prefs_schema.cpp` covers the new trailing field. The field is
   appended without a `CURRENT_VERSION` bump: it defaults in `cfgSetDefaults`, so
   an older blob simply keeps the default.
-
-* **0007-boot-prefs** opens preference snapshots directly, avoiding a second file open and close during startup.
-* `0011-manual-time-sync.patch` — Settings → “Sync clock from internet (Wi‑Fi)”
-  brings Wi‑Fi up, asks the time server, puts the radio back, gives up after
-  45 s, and prints the SNTP request/answer/set lines on the serial console.
-* `0015-no-exceptions.patch` — fleet-wide `-fno-exceptions`: no file in this
-  firmware or its apps has a `try`/`catch`, and the unwind tables alone filled
-  239 KB of the app slot.
-* `0016-lexbor-tables-from-sd.patch` — `encoding/multi.c` out of the browser
-  `build_src_filter`, since those tables now come from the card.
 * `0012-battery-saver-default.patch` — battery saver (idle light sleep) is ON by
   default, in `cfgSetDefaults` and in the Settings wording. Existing installs
   keep their stored value; there is no flip and no version bump.
-* `0017-time-ceiling.patch` — `ClockFloorRTC::MAX_PLAUSIBLE_EPOCH` came from
-  `__DATE__`, which is 1980-01-01 in a Nix build, so the ceiling was 1983 and
-  every clock set (NTP, GPS, companion) was rejected. Falls back to a fixed
-  bound when the build date looks impossible.
+* `0013-manual-time-sync.patch` — Settings → “Sync clock from internet (Wi‑Fi)”
+  brings Wi‑Fi up, asks the time server, puts the radio back, gives up after
+  45 s, and prints the SNTP request/answer/set lines on the serial console.
+* `0014-time-ceiling-reproducible-build.patch` — `ClockFloorRTC::MAX_PLAUSIBLE_EPOCH`
+  came from `__DATE__`, which is 1980-01-01 in a Nix build, so the ceiling was
+  1983 and every clock set (NTP, GPS, companion) was rejected. Falls back to a
+  fixed bound when the build date looks impossible.
 
 ## Game engines
 
-* **esp32s3-arcade-3d** `0001` — adapt the upstream `main` engine names, manual
-  lateral steering and hill throttle behavior. The firmware host supplies the
-  T-Deck display, input, persistence, and PSRAM allocation shims. Trackball
-  movement, swipe steering, and center/tap confirmation are wired through
-  Wadamesh. Host: `firmware/tdeck-plus/arcade3d/`.
-* **voxel-flight** `0001` — `.ino` → `voxel_flight_game.cpp`, OLED → host RGB565
-  at panel size, hold-to-bank. `0002` moves the supersampling color/depth
-  buffers into PSRAM. Host + `font5x7.h`: `firmware/tdeck-plus/voxel_flight/`.
+* **esp32s3-arcade-3d** — `0001` namespaces colliding headers and globals
+  (`config.h` → `arcade_config.h`, `utils.*` → `arcade_utils.*`, `timeOfDay` →
+  `arcadeTimeOfDay`); `0002` tunes `ACCEL_RAMP` for responsive T-Deck
+  auto-throttle and lowers `textures.cpp` to `-O1`; `0003` adds `ARCADE_TDECK_HOST`
+  control hints; `0004` moves the player-car vertex and road-segment work arrays
+  into PSRAM. Host: `firmware/tdeck-plus/arcade3d/`.
+* **voxel-flight** — `0001` `.ino` → `voxel_flight_game.cpp`, OLED → host RGB565
+  at panel size, hold-to-bank; `0002` moves the supersampling and terrain/sky
+  work buffers into PSRAM. Host + `font5x7.h`: `firmware/tdeck-plus/voxel_flight/`.
 
 ## Other series
 
 * **esp32-photoframe** — `0001` `EXTRA_COMPONENT_DIRS` for this repo’s
   `components/` and absolute `SDKCONFIG_DEFAULTS`; `0002` the AirDrop boot
   window (hold wake at power-on → receive → display pipeline); `0003` coex
-  guards: HTTP mutations blocked while AWDL is active, sleep/rotate deferred.
-* **ESP32Drop** — borrow STA for coex.
-* **esp-wifi-hal** / **FoA** — ESP32-S3 support.
-* **TactileBrowser** (Lexbor via `dir`) — `0001` encoding tables `const`
-  (DRAM → flash); `0002` `LXB_UNICODE_NO_NFC`: the URL host converter skips the
-  Unicode NFC pass, so the ~690 KB normalization table is no longer linked
-  (~116 KB less flash). An ASCII host name is already NFC. `0003` turns the 27
-  legacy encoding tables into pointers bound from one SD blob
-  (`/browser/lexbor-enc.bin`) and gates the decoder on
-  `lxb_encoding_multi_assets_loaded`, so a missing file costs only those
-  charsets, never a NULL read.
-* **TactileBrowserCore** — text style hook; default ink-on-paper colours.
+  guards: HTTP mutations blocked while AWDL is active, sleep/rotate deferred;
+  `0004` `ruview_sense` component and `/api/ruview` endpoint.
+* **ESP32Drop** — `0001` borrow live STA driver for ch6 dual-protocol coex.
+* **esp-wifi-hal** / **FoA** — `0001` ESP32-S3 support.
+* **RuView** — `0001` embedded start/stop lifecycle for CSI sensing; `0002`
+  moves the working arrays and SPSC ring buffer in `edge_processing.c` to PSRAM.
+* **TactileBrowser** (Lexbor via `dir`) — `0001` `LXB_UNICODE_NO_NFC`: the URL
+  host converter skips the Unicode NFC pass, dropping the ~690 KB normalization
+  table (~116 KB less flash); `0002` turns the 27 legacy encoding tables into
+  pointers bound from one SD blob (`/browser/lexbor-enc.bin`) and gates the
+  decoder on `lxb_encoding_multi_assets_loaded`.
+* **TactileBrowserCore** — `0001` Lexbor CSS inline-parse API compatibility;
+  `0002` `set_text_style` render hook; `0003` default dark-ink-on-paper colours.
+* **esp32-ai** — `0001` `LLM_DEQ_ROW` hook for SD-backed weights; `0002`
+  `LLM_Q8_ACT_BUF` hook so the port supplies a shared quantised activation
+  buffer (4 KB internal RAM instead of 8 KB).
 * **sloop-fm1** — `0001` `FELUCCA_SUBSET`: a build with the pure-DSP engines
   (ANALOG, DIGITAL, PHASE, LOFI, VOICE, TRIO, NOISE) and one track for the
-  T-Deck app, so the sample engines, the shared-arena engines, the drums, the
-  sequencer and the 283 KB sample ROM are not compiled in (the track array
-  drops from four tracks to one: 6.4 KB less RAM).
-* **esp32-ai** — `0001` `LLM_DEQ_ROW` for SD-backed weights; `0002`
-  `LLM_Q8_ACT_BUF`, so the port supplies the quantised activation buffer: one
-  4 KB buffer serves `matvec_q8` and the port's dual-core matvec, not two
-  (4 KB less RAM).
-* **fm1-amb** — `0001` `EN_POOL_SECTION` in `app/dsp/amb.c`: the working-memory
-  section name can be set at compile time, so the FM-1 merge overlays it on
-  SLOOP's pool.
-* **sloop-fm1-amb** (`dir` = `sloop-fm1`) — `0001` `-Oz` (13 KB less flash) and
-  AMB-1 compiled (`-mfprev1`) and linked when `build/amb/amb.c` is staged, with
-  `.ambpool` on `.pool`'s address in `app.ld`; `0002` the AMB-1 instrument:
-  `amb_mode.c/.h` (screen, panel keys, USB MIDI out), audio ISR branch, panel
-  input branch. SLOOP keeps all its functions (the FM-1 build only; the T-Deck
-  app still uses `sloop-fm1` `0001` alone).
-* **OpenOSC** — `0001` soft rose/plum stock palette (`theme.hpp`, `theme_colors.hpp`,
-  `theme_defaults.cpp`); the ZT706S default UI colours. `0002` the Daylight blush
-  palette. `0003` SLOOP's engine presets as a generator source: a page in the
-  generator editor and the load into the Arbitrary waveform (`OPENOSC_SLOOP`,
-  zt706s_firmware only). The host and engines are `firmware/zt706s/sloop_source.c`
-  and the T-Deck app's, from `patches/sloop-fm1`. `0004` adds CHOPPAH's drum
-  source (`OPENOSC_DRUM`): the DRUM page lists the break's 16 slices, and MENU
-  loads the chosen slice through CHOPPAH's engine into the Arbitrary waveform.
-  The source is `firmware/zt706s/drum_source.c`, with `choppah-sdk` and
-  `fm1-break-choppah` pinned as flake inputs and a `.drum` AXI section in the
-  linker script.
+  T-Deck app and ZT706S generator source, omitting sample engines, arena
+  engines, drums, sequencer, and the 283 KB sample ROM.
+* **fm1-amb** — `0001` `EN_POOL_SECTION` in `app/dsp/amb.c` so the FM-1 merge
+  overlays AMB-1’s pool on SLOOP’s `.pool`; `0002` bridges `px_blend` in
+  `app/ui.c` to SLOOP’s canvas.
+* **sloop-fm1-amb** (`dir` = `sloop-fm1`) — `0001` `-Oz` (13 KB less flash),
+  AMB-1/font build wiring (`build.py`, `gen_font.py`), `.ambpool`/`.canvas`
+  linker layout (`app.ld`), `FL_AMB` flash sector (`fm1_flash.h`), and buffer
+  relocations off `.pool`; `0002` the AMB-1 instrument host (`amb_mode.c/.h`)
+  and its hooks in `felucca.c`, `audio.c`, `ui_draw.c`, and `ui_input.c` (FM-1
+  build only).
+* **OpenOSC** — `0001` soft rose/plum stock dark palette and matching Daylight
+  blush light palette; `0002` SLOOP’s engine presets as a generator source
+  (`OPENOSC_SLOOP`, `zt706s_firmware` only); `0003` CHOPPAH’s 16-slice drum
+  source (`OPENOSC_DRUM`) with `.drum` AXI section in `ld/application.ld`.

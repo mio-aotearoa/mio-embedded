@@ -97,10 +97,10 @@ The AMB-1 screen reader output (`fm1-base` `announce.c`) is not included in
 the merged firmware.
 
 Patch series: `patches/fm1-amb/0001` (pool section name), `patches/fm1-amb/0002`
-(UI pixel blend bridge), and `patches/sloop-fm1-amb/` (`0001` `-Oz` + AMB build
-and link, `0002` the instrument integration, `0003` the upstream app/project/UI
-reuse and canvas/buffer placement). The build wrapper applies both series and
-stages the upstream files and platform shim in `build/amb`.
+(UI pixel blend bridge), and `patches/sloop-fm1-amb/` (`0001` `-Oz`, AMB build
+and memory/canvas layout, `0002` the AMB-1 instrument host and hooks). The build
+wrapper applies both series and stages the upstream files and platform shim in
+`build/amb`.
 
 ## Install
 

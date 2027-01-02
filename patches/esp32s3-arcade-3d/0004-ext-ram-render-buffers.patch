@@ -1,7 +1,8 @@
 diff --git a/render_player.cpp b/render_player.cpp
+index b0be340..798f9a9 100644
 --- a/render_player.cpp
 +++ b/render_player.cpp
-@@ -67,9 +67,9 @@
+@@ -67,9 +67,9 @@ static const Car2Vertex* sVerts   = car2_verts;
  static const int8_t*     sNormals = car2_normals;
  static const uint16_t*   sIdx     = car2_indices;
  
@@ -13,7 +14,7 @@ diff --git a/render_player.cpp b/render_player.cpp
  static uint16_t sOrder[car2_tri_count];   // draw order (far -> near)
  static uint16_t sVis[car2_tri_count];     // visible triangles
  static float    sDepth[car2_tri_count];   // their depth keys
-@@ -147,6 +147,11 @@
+@@ -147,6 +147,11 @@ static size_t internalFree() {
  }
  
  void initCarRenderer() {
@@ -26,6 +27,7 @@ diff --git a/render_player.cpp b/render_player.cpp
    const size_t bytes = TEX_W * TEX_H;
    bool internal = true;
 diff --git a/render_road.cpp b/render_road.cpp
+index 96988d3..cadf5f3 100644
 --- a/render_road.cpp
 +++ b/render_road.cpp
 @@ -24,6 +24,7 @@
@@ -36,7 +38,7 @@ diff --git a/render_road.cpp b/render_road.cpp
  #include "render_road.h"
  #include "render_building.h"
  #include "render_scenery.h"
-@@ -60,7 +61,7 @@
+@@ -60,7 +61,7 @@ struct SegView {
    int    clipRow;       // rows >= clipRow are covered by nearer road
    bool   valid, roadVis;
  };
@@ -45,7 +47,7 @@ diff --git a/render_road.cpp b/render_road.cpp
  
  // Per-frame state
  static float sTime = 0;          // seconds (water animation)
-@@ -922,6 +923,9 @@
+@@ -922,6 +923,9 @@ static void drawGantry(const ProjPt& p, float fog) {
  void drawRoad(float position, float playerX, float playerZdist, float cameraDepth) {
    if (!sFogInit) initFog();
    if (segCount <= 0) return;

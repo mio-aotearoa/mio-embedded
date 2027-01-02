@@ -1,6 +1,8 @@
+diff --git a/platformio.ini b/platformio.ini
+index cf8c85d..fd6158a 100644
 --- a/platformio.ini
 +++ b/platformio.ini
-@@ -789,6 +789,9 @@
+@@ -789,6 +789,9 @@ build_flags =
    -D RADIOLIB_EXCLUDE_RTTY=1
    -D RADIOLIB_EXCLUDE_SSTV=1
    -D ESP32_PLATFORM

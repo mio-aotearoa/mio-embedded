@@ -89,7 +89,7 @@ index 969aed7..e4191fe 100644
          view_.softKeys(&view_.generatorKeys(generator));
          return;
 diff --git a/src/application/instruments/generator_editor_keys.cpp b/src/application/instruments/generator_editor_keys.cpp
-index c211a6f..0581d85 100644
+index c211a6f..fb9365c 100644
 --- a/src/application/instruments/generator_editor_keys.cpp
 +++ b/src/application/instruments/generator_editor_keys.cpp
 @@ -3,6 +3,9 @@

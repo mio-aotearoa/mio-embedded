@@ -1,7 +1,10 @@
 diff --git a/ui.cpp b/ui.cpp
+index 4c1a9ea..3c8112b 100644
 --- a/ui.cpp
 +++ b/ui.cpp
-@@ -428,5 +428,7 @@
+@@ -426,7 +426,9 @@ static void arrowOutlined(int cx, int cy, int size, int dir, uint16_t c) {
+ }
+ 
  const char* ui_hintNav() {
 -#if !PLATFORM_ESP32
 +#if defined(ARCADE_TDECK_HOST)
@@ -10,7 +13,9 @@ diff --git a/ui.cpp b/ui.cpp
    return "ARROWS MOVE   ENTER OK   ESC BACK";
  #elif BOARD == BOARD_DEVKIT
    return "LEFT / RIGHT MOVE   BOTH BUTTONS OK";
-@@ -438,5 +440,7 @@
+@@ -436,7 +438,9 @@ const char* ui_hintNav() {
+ }
+ 
  const char* ui_hintConfirm() {
 -#if !PLATFORM_ESP32
 +#if defined(ARCADE_TDECK_HOST)
@@ -19,7 +24,8 @@ diff --git a/ui.cpp b/ui.cpp
    return "PRESS ENTER";
  #elif BOARD == BOARD_DEVKIT
    return "PRESS BOTH BUTTONS";
-@@ -449,5 +453,7 @@
+@@ -447,7 +451,9 @@ const char* ui_hintConfirm() {
+ 
  // How to drive, two short lines (shown on the grid)
  static const char* hintDrive(int line) {
 -#if !PLATFORM_ESP32

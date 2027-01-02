@@ -1,3 +1,5 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index 9f199b1..aabe370 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -11,6 +11,11 @@
@@ -83,9 +85,11 @@
  #endif
          }
        }
+diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
+index dc758d6..274812c 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -18576,6 +18576,11 @@ static void saveExperimentalCb(lv_event_t* e) {
+@@ -18579,6 +18579,11 @@ static void saveExperimentalCb(lv_event_t* e) {
  // Set by src/main.cpp on the S3 boards (its Wi-Fi loop owns SNTP); null where nothing
  // restarts SNTP for us (the P4 IDF builds, the web host), which keep the plain copy.
  void (*g_sntp_resync_hook)() = nullptr;
@@ -97,7 +101,7 @@
  
  static void syncClockCb(lv_event_t* e) {
    if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
-@@ -18594,6 +18599,29 @@ static void syncClockCb(lv_event_t* e) {
+@@ -18597,6 +18602,29 @@ static void syncClockCb(lv_event_t* e) {
    g_lv.task->showAlert(ok ? TR("Clock synced") : TR("No system time yet"), 900);
  }
  
@@ -127,7 +131,7 @@
  // Chat-save fallback dropdown (Settings -> General): selection index -> number
  // of consecutive failed background history writes before the flush retries
  // synchronously on the UI task (0 = background retries only, never hitch).
-@@ -25178,6 +25206,9 @@ static void buildClockPage() {
+@@ -25181,6 +25209,9 @@ static void buildClockPage() {
    {
      lv_obj_t* c = setCard("Set the time");
      setActionRow(c, UI_ICON_REFRESH_CW, "Sync clock from system", nullptr, syncClockCb, nullptr, SET_NORMAL, false);
@@ -137,7 +141,7 @@
      // By hand, for a device with no GPS fix, no network and no phone (#105). Prefilled
      // with the clock's reading, so a correction is an edit of a digit or two.
      s_clockset_ta = setField(c, "By hand (local time)", "YYYY-MM-DD HH:MM", 16);
-@@ -27470,6 +27501,13 @@ static void wifiSwitchRejoinService() {   // the decision: WifiSwitchRejoin.h (h
+@@ -27473,6 +27504,13 @@ static void wifiSwitchRejoinService() {   // the decision: WifiSwitchRejoin.h (h
  #endif
  static void wifiRadioSwitch(bool on) {
    wifiConfigSetRadioEnabled(on);

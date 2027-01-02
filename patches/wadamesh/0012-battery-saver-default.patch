@@ -12,10 +12,10 @@ index dd0249d..8db0c9f 100644
    { const char* d = "mchas"; for (int i = 0; i < 5; i++) c.nav_keys[i] = (uint8_t)d[i]; }  // Pager tab mnemonics M/C/H/A/S (#591)
  #else
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index be1d090..8d6505e 100644
+index 654c5b5..dc758d6 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -25514,7 +25514,7 @@ static void buildBatteryPage() {
+@@ -25486,7 +25486,7 @@ static void buildBatteryPage() {
    {
      lv_obj_t* c = setCard("Power");
      const char* reason = tsBlockReason();

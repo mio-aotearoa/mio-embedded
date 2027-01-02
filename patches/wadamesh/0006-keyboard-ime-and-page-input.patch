@@ -1,0 +1,114 @@
+diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
+index b81d1f3..ba21004 100644
+--- a/src/ui-touch/UITask.cpp
++++ b/src/ui-touch/UITask.cpp
+@@ -66994,6 +66994,41 @@ static unsigned long s_hw_last_space_ms = 0;
+ // Route a physical-keyboard character into the textarea currently being edited
+ // — the on-screen keyboard's target, which is the chat composer directly or the
+ // settings mirror textarea. No field open -> the key is ignored.
++// A full-screen app page's own field (browser URL bar, Kiwix search/URL, ...).
++// While it is bound, handleHwKey() types into it directly: the nav handling
++// below would otherwise move focus onto the tab bar hidden BEHIND the page.
++static lv_obj_t* s_page_text_field = nullptr;
++
++// CJK IME (firmware/tdeck-plus/ime): Off / Japanese / Chinese. Declared here so
++// the typing paths below can call it without the UI translation unit including it.
++bool imeHandleKey(lv_obj_t* ta, int key);
++void imeDismissUi(void);
++void imeFontAttachFallback(lv_font_t* base);
++
++void appPageBindTextField(lv_obj_t* ta) {
++  if (ta && !lv_obj_is_valid(ta)) ta = nullptr;
++  if (s_page_text_field && s_page_text_field != ta && lv_obj_is_valid(s_page_text_field))
++    lv_obj_clear_state(s_page_text_field, LV_STATE_FOCUSED);
++  if (!ta) imeDismissUi();
++  s_page_text_field = ta;
++  if (!g_lv.keyboard) return;
++  // Hidden on purpose: these boards have a real keyboard (see the composer path).
++  lv_obj_add_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
++  lv_keyboard_set_textarea(g_lv.keyboard, ta);
++  // nullptr leaves typing mode too, so the nav keys work again after the page
++  // releases its field (closing a page must not strand the UI in edit mode).
++  s_nav_ta_editing = ta != nullptr;
++  if (ta) {
++    // Use the chained fallback font first, then append the SD-backed CJK face.
++    // This keeps the existing Latin/Greek/Cyrillic glyphs while allowing the
++    // Japanese and Chinese candidates to render in the bound text field.
++    useChainedFont(ta);
++    imeFontAttachFallback(const_cast<lv_font_t*>(
++        lv_obj_get_style_text_font(ta, LV_PART_MAIN)));
++    lv_obj_add_state(ta, LV_STATE_FOCUSED);
++  }
++}
++
+ static void handleHwKey(int key) {
+   if (key != ' ') s_hw_last_space_ms = 0;
+   if (!g_lv.keyboard) return;
+@@ -67226,6 +67261,32 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+     if (g_lv.keyboard) lv_keyboard_set_textarea(g_lv.keyboard, nullptr);
+     ta_focused = nullptr;
+   }
++  // An app page bound its own field: the keyboard belongs to it — Enter submits,
++  // Backspace edits, Space types a space (not the screen lock), and nothing here
++  // is allowed to navigate the UI sitting behind the page.
++  if (s_page_text_field) {
++    if (!lv_obj_is_valid(s_page_text_field)) {
++      s_page_text_field = nullptr;
++    } else if (ta_focused == s_page_text_field) {
++      if (imeHandleKey(s_page_text_field, key)) {
++        // Space / Enter / digits consumed by JA/ZH IME (candidates or convert)
++      } else if (key == 0x0D || key == 0x0A) {
++        lv_event_send(s_page_text_field, LV_EVENT_READY, nullptr);
++      } else if (key == 0x08 || key == 0x7F) {
++        lv_textarea_del_char(s_page_text_field);
++      } else if (key == 27) {
++        lv_event_send(s_page_text_field, LV_EVENT_CANCEL, nullptr);
++      } else if (key == LV_KEY_LEFT) {
++        lv_textarea_cursor_left(s_page_text_field);
++      } else if (key == LV_KEY_RIGHT) {
++        lv_textarea_cursor_right(s_page_text_field);
++      } else if (key >= 0x20 && key < 0x7F) {
++        lv_textarea_add_char(s_page_text_field, (uint32_t)key);
++      }
++      if (g_lv.task) g_lv.task->noteUserInput();
++      return;
++    }
++  }
+ #if CAP_KEYPAD_NAV && !defined(TLORA_PAGER)
+   // Edit mode (keyboard-nav ON only): a focused field becomes the typing target after
+   // select/Enter (below) — until then `ta` is null so the nav keys navigate. With
+@@ -67589,6 +67650,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+     }
+     accentBoxHide();
+   } else if (key == ' ') {
++    // CJK IME: Space converts / cycles candidates when JA or ZH is active.
++    if (imeHandleKey(ta, key)) {
++      if (g_lv.task) g_lv.task->noteUserInput();
++      return;
++    }
+     // Double-tap SPACE within kDoubleSpaceMs toggles between English and
+     // the configured secondary keyboard. If no secondary is set, it behaves
+     // as a normal space. The limit is 250 ms, except on the M9: its same-key
+@@ -67617,6 +67683,10 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+       lv_textarea_add_char(ta, ' ');
+     }
+   } else if (key == 0x0D) {                   // regular ENTER (CR)
++    if (imeHandleKey(ta, key)) {
++      if (g_lv.task) g_lv.task->noteUserInput();
++      return;
++    }
+     // Enter is a non-typing action (send / newline / submit) — always tear down the
+     // accent + @-mention popups. The Enter-to-send path keeps the keyboard up "for the
+     // next message", so without this the accent box for the last letter lingers over
+@@ -67701,6 +67771,11 @@ if (g_lv.task && g_lv.task->isManualLock()) {
+     composerMentionRefresh(ta);
+ #endif
+   } else if (key >= 0x20 && key < 0x7F) {      // printable ASCII
++    // Digits / Esc while the CJK candidate bar is up.
++    if (imeHandleKey(ta, key)) {
++      if (g_lv.task) g_lv.task->noteUserInput();
++      return;
++    }
+     bool shifted = (key >= 'A' && key <= 'Z');
+     const char* mapped = keyboardLayoutMapHwKey(keyboardLayoutsGetCurrent(), key, shifted);
+     if (mapped) {

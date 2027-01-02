@@ -152,14 +152,11 @@ index c15c71f..a83c709 100644
      feature = "critical_section" => {
          type DefaultRawMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 diff --git a/esp-wifi-hal/src/ll.rs b/esp-wifi-hal/src/ll.rs
-index 05c18ae..edba01c 100644
+index 05c18ae..52c23af 100644
 --- a/esp-wifi-hal/src/ll.rs
 +++ b/esp-wifi-hal/src/ll.rs
-@@ -19,9 +19,12 @@ cfg_select! {
-         use esp_hal::peripherals::DPORT as SYSCON;
-     }
-     feature = "esp32s2" => {
--
+@@ -22,6 +22,10 @@ cfg_select! {
+ 
          use esp_hal::peripherals::SYSCON;
      }
 +    feature = "esp32s3" => {
@@ -169,7 +166,7 @@ index 05c18ae..edba01c 100644
  }
  
  use esp_phy::{PhyInitGuard, enable_phy};
-@@ -200,9 +203,10 @@ interrupt_cause_struct! {
+@@ -200,9 +204,10 @@ interrupt_cause_struct! {
          /// A TBTT was reached or is about to be reached.
          ///
          /// NOTE: This is an unconfirmed assumption.
@@ -182,7 +179,7 @@ index 05c18ae..edba01c 100644
      }
  }
  
-@@ -497,7 +501,7 @@ impl From<EdcaAccessCategory> for HardwareTxQueue {
+@@ -497,7 +502,7 @@ impl From<EdcaAccessCategory> for HardwareTxQueue {
      }
  }
  
@@ -191,7 +188,7 @@ index 05c18ae..edba01c 100644
  /// The number of "interfaces" supported by the hardware.
  pub const INTERFACE_COUNT: usize = 4;
  
-@@ -600,7 +604,7 @@ impl LowLevelDriver {
+@@ -600,7 +605,7 @@ impl LowLevelDriver {
      unsafe fn reset_mac(&self) {
          // Perform a full reset of the Wi-Fi module.
          cfg_select! {
@@ -200,7 +197,7 @@ index 05c18ae..edba01c 100644
                  let syscon = SYSCON::regs();
                  syscon.wifi_rst_en().modify(|_, w| w.mac_rst().set_bit());
                  syscon.wifi_rst_en().modify(|_, w| w.mac_rst().clear_bit());
-@@ -627,7 +631,8 @@ impl LowLevelDriver {
+@@ -627,7 +632,8 @@ impl LowLevelDriver {
                  const MAC_INIT_MASK: u32 = 0xffffe800;
                  const MAC_READY_MASK: u32 = 0x2000;
              }
@@ -210,7 +207,7 @@ index 05c18ae..edba01c 100644
                  const MAC_INIT_MASK: u32 = 0xff00efff;
                  const MAC_READY_MASK: u32 = 0x6000;
              }
-@@ -636,9 +641,9 @@ impl LowLevelDriver {
+@@ -636,9 +642,9 @@ impl LowLevelDriver {
              }
          }
          // Spin until the MAC state is marked as ready.
@@ -222,7 +219,7 @@ index 05c18ae..edba01c 100644
              && Self::regs_internal().ctrl().read().bits() & MAC_READY_MASK != 0
          {}
          // If we are initializing the MAC, we need to clear some bits, by masking the reg, with the
-@@ -704,6 +709,8 @@ impl LowLevelDriver {
+@@ -704,6 +710,8 @@ impl LowLevelDriver {
          let enable_mask = cfg_select! {
              feature = "esp32" => 0x00000406,
              feature = "esp32s2" => 0x000007cf,

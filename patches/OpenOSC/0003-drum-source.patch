@@ -1,6 +1,64 @@
+diff --git a/include/openosc/application/controller.hpp b/include/openosc/application/controller.hpp
+index 90851a0..a965969 100644
+--- a/include/openosc/application/controller.hpp
++++ b/include/openosc/application/controller.hpp
+@@ -761,7 +761,7 @@ private:
+     void openGeneratorEditor(bool wave);
+     void openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row); // WAVEFORM, PARAMETERS or OUTPUT SETTINGS.
+     bool generatorPageBack(); // Back from OUTPUT SETTINGS: PARAMETERS on its row (false: not open).
+-    void applySloopSource(unsigned index, uint32_t now); // A SLOOP engine preset as the AWG waveform (OPENOSC_SLOOP).
++    void applySource(unsigned index, uint32_t now, bool drum); // A SLOOP preset or CHOPPAH slice as the AWG waveform.
+     void openFrequencyEditor();
+     bool switchGeneratorPanel(uint32_t keys, uint32_t now);
+     bool finishGeneratorField(uint32_t now); // False: refused, nothing applied, the panel stays.
+diff --git a/include/openosc/ui/editors/generator_editor.hpp b/include/openosc/ui/editors/generator_editor.hpp
+index 6b7ac02..9ddc0a6 100644
+--- a/include/openosc/ui/editors/generator_editor.hpp
++++ b/include/openosc/ui/editors/generator_editor.hpp
+@@ -9,9 +9,9 @@ class GeneratorEditor final : public PropertyList {
+ public:
+     enum class Row : uint8_t { Shape, Duty, Level, Amplitude, Offset, MinimumCode, MaximumCode, Preset, Frequency, Drive, Layout, File,
+                                Program, Sweep, Burst, SweepStart, SweepStop, SweepTime, Direction, BurstCycles, BurstIdle, FullScale,
+-                               Source, SloopRow };
+-    // Source: SLOOP's engine presets (OPENOSC_SLOOP), a page beside Wave and Parameters.
+-    enum class Page : uint8_t { Wave, Parameters, Program, Source };
++                               Source, SloopRow, Drum, DrumRow };
++    // Source/Drum: SLOOP presets (OPENOSC_SLOOP) and CHOPPAH slices (OPENOSC_DRUM), pages beside Wave and Parameters.
++    enum class Page : uint8_t { Wave, Parameters, Program, Source, Drum };
+ #if !defined(OPENOSC_LITE)
+     // The loaded Arbitrary waveform as the panel shows it (generator::Snapshot) and the file it came
+     // from (empty: none, or not a file).
+@@ -48,10 +48,11 @@ public:
+ #else
+     const char *title() const override {
+         if (page_ == Page::Source) return "SLOOP"; // (OPENOSC_SLOOP: the engine presets)
++        if (page_ == Page::Drum) return "DRUM";   // (OPENOSC_DRUM: CHOPPAH slices)
+         return tr(page_ == Page::Wave ? TextId::WaveformTitle : pairedHeader() ? TextId::GeneratorProgram : TextId::ParametersTitle);
+     }
+ #endif
+-    int softKey() const override { return wave() || page_ == Page::Source ? 0 : 2; } // F1 Wave, F3 Params.
++    int softKey() const override { return wave() || page_ == Page::Source || page_ == Page::Drum ? 0 : 2; } // F1 Wave, F3 Params.
+     const generator::Settings *preview() const override { return &draft_.settings; }
+     void previewChoice(unsigned row, unsigned option, generator::Settings &picture) const override;
+     const char *notice() const override {
+diff --git a/ld/application.ld b/ld/application.ld
+index ea45792..144393f 100644
+--- a/ld/application.ld
++++ b/ld/application.ld
+@@ -74,6 +74,8 @@ SECTIONS {
+        on STM32 they also live here. Each owner initializes its own storage. */
+     .plugin_arena (NOLOAD) : ALIGN(32) { *(.plugin_arena .plugin_arena.*) } > AXI
+     .gd32_column_means (NOLOAD) : ALIGN(4) { *(.gd32_column_means) } > AXI
++    /* CHOPPAH drum source: engine context and decoded slice (firmware/zt706s/drum_source.c). */
++    .drum (NOLOAD) : { . = ALIGN(8); KEEP(*(.drum)) . = ALIGN(8); } > AXI
+     .acquisition (NOLOAD) : { . = ALIGN(32); KEEP(*(.acquisition)) } > AHB
+     .generator (NOLOAD) : { . = ALIGN(32); KEEP(*(.generator)) } > SRAM4
+     .settings_workspace (NOLOAD) : { . = ALIGN(32); KEEP(*(.settings_workspace)) . = ALIGN(32); } > SRAM4
+diff --git a/platformio.ini b/platformio.ini
+index 4f7c6d6..ef9bb4c 100644
 --- a/platformio.ini
 +++ b/platformio.ini
-@@ -127,15 +127,37 @@
+@@ -127,15 +127,37 @@ board = zt706s
  build_flags =
      ${env:firmware.build_flags}
      -DOPENOSC_SLOOP=1
@@ -38,59 +96,11 @@
      -<generator/output.cpp>
      -<measurement/dmm/serial_output.cpp>
  
---- a/ld/application.ld
-+++ b/ld/application.ld
-@@ -74,6 +74,8 @@
-        on STM32 they also live here. Each owner initializes its own storage. */
-     .plugin_arena (NOLOAD) : ALIGN(32) { *(.plugin_arena .plugin_arena.*) } > AXI
-     .gd32_column_means (NOLOAD) : ALIGN(4) { *(.gd32_column_means) } > AXI
-+    /* CHOPPAH drum source: engine context and decoded slice (firmware/zt706s/drum_source.c). */
-+    .drum (NOLOAD) : { . = ALIGN(8); KEEP(*(.drum)) . = ALIGN(8); } > AXI
-     .acquisition (NOLOAD) : { . = ALIGN(32); KEEP(*(.acquisition)) } > AHB
-     .generator (NOLOAD) : { . = ALIGN(32); KEEP(*(.generator)) } > SRAM4
-     .settings_workspace (NOLOAD) : { . = ALIGN(32); KEEP(*(.settings_workspace)) . = ALIGN(32); } > SRAM4
---- a/include/openosc/application/controller.hpp
-+++ b/include/openosc/application/controller.hpp
-@@ -761,7 +761,7 @@
-     void openGeneratorEditor(bool wave);
-     void openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row); // WAVEFORM, PARAMETERS or OUTPUT SETTINGS.
-     bool generatorPageBack(); // Back from OUTPUT SETTINGS: PARAMETERS on its row (false: not open).
--    void applySloopSource(unsigned index, uint32_t now); // A SLOOP engine preset as the AWG waveform (OPENOSC_SLOOP).
-+    void applySource(unsigned index, uint32_t now, bool drum); // A SLOOP preset or CHOPPAH slice as the AWG waveform.
-     void openFrequencyEditor();
-     bool switchGeneratorPanel(uint32_t keys, uint32_t now);
-     bool finishGeneratorField(uint32_t now); // False: refused, nothing applied, the panel stays.
---- a/include/openosc/ui/editors/generator_editor.hpp
-+++ b/include/openosc/ui/editors/generator_editor.hpp
-@@ -9,9 +9,9 @@
- public:
-     enum class Row : uint8_t { Shape, Duty, Level, Amplitude, Offset, MinimumCode, MaximumCode, Preset, Frequency, Drive, Layout, File,
-                                Program, Sweep, Burst, SweepStart, SweepStop, SweepTime, Direction, BurstCycles, BurstIdle, FullScale,
--                               Source, SloopRow };
--    // Source: SLOOP's engine presets (OPENOSC_SLOOP), a page beside Wave and Parameters.
--    enum class Page : uint8_t { Wave, Parameters, Program, Source };
-+                               Source, SloopRow, Drum, DrumRow };
-+    // Source/Drum: SLOOP presets (OPENOSC_SLOOP) and CHOPPAH slices (OPENOSC_DRUM), pages beside Wave and Parameters.
-+    enum class Page : uint8_t { Wave, Parameters, Program, Source, Drum };
- #if !defined(OPENOSC_LITE)
-     // The loaded Arbitrary waveform as the panel shows it (generator::Snapshot) and the file it came
-     // from (empty: none, or not a file).
-@@ -48,10 +48,11 @@
- #else
-     const char *title() const override {
-         if (page_ == Page::Source) return "SLOOP"; // (OPENOSC_SLOOP: the engine presets)
-+        if (page_ == Page::Drum) return "DRUM";   // (OPENOSC_DRUM: CHOPPAH slices)
-         return tr(page_ == Page::Wave ? TextId::WaveformTitle : pairedHeader() ? TextId::GeneratorProgram : TextId::ParametersTitle);
-     }
- #endif
--    int softKey() const override { return wave() || page_ == Page::Source ? 0 : 2; } // F1 Wave, F3 Params.
-+    int softKey() const override { return wave() || page_ == Page::Source || page_ == Page::Drum ? 0 : 2; } // F1 Wave, F3 Params.
-     const generator::Settings *preview() const override { return &draft_.settings; }
-     void previewChoice(unsigned row, unsigned option, generator::Settings &picture) const override;
-     const char *notice() const override {
+diff --git a/src/application/data_display.cpp b/src/application/data_display.cpp
+index e4191fe..6a31b65 100644
 --- a/src/application/data_display.cpp
 +++ b/src/application/data_display.cpp
-@@ -130,7 +130,8 @@
+@@ -130,7 +130,8 @@ void ApplicationController::refreshSoftKeys() {
  #if defined(OPENOSC_LITE)
          else generator = {generatorEditor_.wave() ? Generator::Wave : Generator::Params, editing, nullptr};
  #else
@@ -100,6 +110,8 @@
                                   : generatorEditor_.page() == ui::GeneratorEditor::Page::Program ? Generator::Program : Generator::Params, editing, nullptr};
  #endif
          view_.softKeys(&view_.generatorKeys(generator));
+diff --git a/src/application/instruments/generator_editor_keys.cpp b/src/application/instruments/generator_editor_keys.cpp
+index fb9365c..e32a756 100644
 --- a/src/application/instruments/generator_editor_keys.cpp
 +++ b/src/application/instruments/generator_editor_keys.cpp
 @@ -6,6 +6,9 @@
@@ -112,7 +124,7 @@
  
  namespace openosc {
  #if defined(OPENOSC_LITE)
-@@ -33,13 +36,15 @@
+@@ -33,13 +36,15 @@ void ApplicationController::generatorPanelKeys(uint32_t keys, uint32_t now) {
          case Row::Layout: openGeneratorLayout(false); return;
          case Row::File: openAwgFiles(now); return;
          case Row::Source: openGeneratorPage(ui::GeneratorEditor::Page::Source, Row::Source); return;
@@ -129,7 +141,7 @@
          return;
      }
      if (key != FieldKey::Committed) return;
-@@ -51,7 +56,7 @@
+@@ -51,7 +56,7 @@ void ApplicationController::openGeneratorEditor(bool wave) {
      openGeneratorPage(wave ? ui::GeneratorEditor::Page::Wave : ui::GeneratorEditor::Page::Parameters, ui::GeneratorEditor::Row::Shape);
  }
  void ApplicationController::openGeneratorPage(ui::GeneratorEditor::Page page, ui::GeneratorEditor::Row row) {
@@ -138,7 +150,7 @@
      beginGeneratorEditor(page);
      openPanel(Panel::Generator, generatorEditor_, generatorEditor_.index(row));
      refreshSoftKeys();
-@@ -63,15 +68,19 @@
+@@ -63,15 +68,19 @@ bool ApplicationController::generatorPageBack() {
          openGeneratorPage(Editor::Page::Wave, Editor::Row::Source);
          return true;
      }
@@ -162,7 +174,7 @@
      auto &output = data_.generator();
      if (data_.zeroBusy() || bodeOwns()) {
          view_.notify(Tooltip::Unavailable, tr(TextId::MsgGeneratorInUse), now);
-@@ -81,8 +90,16 @@
+@@ -81,8 +90,16 @@ void ApplicationController::applySloopSource(unsigned index, uint32_t now) {
      static unsigned char owner;
      unsigned points = 0;
      uint32_t rate = 0;
@@ -181,7 +193,7 @@
          output.abortArbitrary(&owner);
          view_.notify(Tooltip::Critical, tr(TextId::MsgNotLoadedWaveformMemoryOrRateUnavailable), now);
          return;
-@@ -100,11 +117,12 @@
+@@ -100,11 +117,12 @@ void ApplicationController::applySloopSource(unsigned index, uint32_t now) {
          return;
      }
      char text[128];
@@ -195,6 +207,8 @@
  #endif
  }
  void ApplicationController::openFrequencyEditor() {
+diff --git a/src/ui/editors/generator_editor.cpp b/src/ui/editors/generator_editor.cpp
+index 29c4c1e..1f93155 100644
 --- a/src/ui/editors/generator_editor.cpp
 +++ b/src/ui/editors/generator_editor.cpp
 @@ -5,6 +5,9 @@
@@ -207,7 +221,7 @@
  #include <algorithm>
  #include <cstdio>
  
-@@ -28,6 +31,9 @@
+@@ -28,6 +31,9 @@ constexpr Row WaveRows[] = {Row::Shape, Row::Frequency, Row::File,
  #if OPENOSC_SLOOP
                              Row::Source, // SLOOP's engine presets, beside the AWG files
  #endif
@@ -217,20 +231,20 @@
  };
  #endif
  // Editing amplitude or offset can reveal the DAC limits. Put both edits before those limits
-@@ -74,6 +80,12 @@
+@@ -73,6 +79,12 @@ unsigned GeneratorEditor::count() const {
+         return sloop_source_count();
  #else
          return 0;
- #endif
++#endif
 +    case Page::Drum:
 +#if OPENOSC_DRUM
 +        return drum_source_count();
 +#else
 +        return 0;
-+#endif
+ #endif
  #if defined(OPENOSC_LITE)
      case Page::Wave: return rowCount(WaveRows);
-     case Page::Program: return 0; // LITE never opens it.
-@@ -97,6 +109,7 @@
+@@ -97,6 +109,7 @@ unsigned GeneratorEditor::count() const {
  GeneratorEditor::Row GeneratorEditor::row(unsigned index) const {
      if (index >= count()) return Row::Frequency;
      if (page_ == Page::Source) return Row::SloopRow;
@@ -238,7 +252,7 @@
      if (wave()) return WaveRows[index];
      const auto &s = draft_.settings;
  #if !defined(OPENOSC_LITE)
-@@ -130,8 +143,8 @@
+@@ -130,8 +143,8 @@ PropertyKind GeneratorEditor::kind(unsigned index) const {
      case Row::Shape: case Row::Preset: return PropertyKind::Choice;
      case Row::SweepStart: case Row::SweepStop: case Row::SweepTime:
      case Row::BurstCycles: case Row::BurstIdle: return PropertyKind::Number;
@@ -249,18 +263,21 @@
      case Row::Drive: return drives(draft_.settings) ? PropertyKind::Choice : PropertyKind::Info;
      case Row::Duty: return Caps::duty(draft_.settings.shape) ? PropertyKind::Number : PropertyKind::Info;
      case Row::MinimumCode: case Row::MaximumCode: return PropertyKind::Number;
-@@ -160,7 +173,16 @@
- #endif
-         return;
-     }
+@@ -157,10 +170,19 @@ void GeneratorEditor::name(unsigned index, char *output, size_t capacity) const
+         std::snprintf(output, capacity, "%s %s", sloop_source_engine(index), sloop_source_preset(index));
+ #else
+         if (capacity) output[0] = 0;
++#endif
++        return;
++    }
 +    if (page_ == Page::Drum) {
 +#if OPENOSC_DRUM
 +        std::snprintf(output, capacity, "%s", drum_source_name(index));
 +#else
 +        if (capacity) output[0] = 0;
-+#endif
-+        return;
-+    }
+ #endif
+         return;
+     }
      if (row(index) == Row::Source) { std::snprintf(output, capacity, "SLOOP"); return; }
 +    if (row(index) == Row::Drum) { std::snprintf(output, capacity, "DRUM"); return; }
      PropertyList::name(index, output, capacity);

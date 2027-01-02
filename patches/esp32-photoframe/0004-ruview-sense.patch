@@ -1,8 +1,8 @@
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
-index 0664f53..d6cc710 100644
+index a957d77..e033ca7 100644
 --- a/main/CMakeLists.txt
 +++ b/main/CMakeLists.txt
-@@ -83,6 +83,7 @@ set(PRIV_REQUIRES
+@@ -89,6 +89,7 @@ set(PRIV_REQUIRES
      bt
      app_update
      board_hal
@@ -11,7 +11,7 @@ index 0664f53..d6cc710 100644
      epaper
      epaper_src
 diff --git a/main/http_server.c b/main/http_server.c
-index b102de7..a9883cb 100644
+index 4e881e6..b62ac3e 100644
 --- a/main/http_server.c
 +++ b/main/http_server.c
 @@ -17,6 +17,7 @@
@@ -22,7 +22,7 @@ index b102de7..a9883cb 100644
  #include "cert_pin.h"
  #include "color_palette.h"
  #include "config.h"
-@@ -1041,6 +1042,52 @@ static esp_err_t sensor_handler(httpd_req_t *req)
+@@ -1045,6 +1046,52 @@ static esp_err_t sensor_handler(httpd_req_t *req)
      return ESP_OK;
  }
  
@@ -75,19 +75,19 @@ index b102de7..a9883cb 100644
  static void delayed_sleep_task(void *arg)
  {
      vTaskDelay(pdMS_TO_TICKS(1000));
-@@ -2832,6 +2879,7 @@ esp_err_t http_server_init(void)
+@@ -2851,6 +2898,7 @@ esp_err_t http_server_init(void)
          register_uri("/api/battery", HTTP_GET, battery_handler);
  
          register_uri("/api/sensor", HTTP_GET, sensor_handler);
-+    register_uri("/api/ruview", HTTP_GET, ruview_handler);
++        register_uri("/api/ruview", HTTP_GET, ruview_handler);
  
          register_uri("/api/sleep", HTTP_POST, sleep_handler);
  
 diff --git a/main/main.c b/main/main.c
-index 1131813..b286125 100644
+index f484eb6..b0186c0 100644
 --- a/main/main.c
 +++ b/main/main.c
-@@ -39,6 +39,7 @@
+@@ -43,6 +43,7 @@
  #include "ha_integration.h"
  #include "heap_watch.h"
  #include "http_server.h"
@@ -95,7 +95,7 @@ index 1131813..b286125 100644
  #include "image_processor.h"
  #include "mdns_service.h"
  #include "memfs.h"
-@@ -440,6 +441,8 @@ static void ensure_http_server_running(void)
+@@ -477,6 +478,8 @@ static void ensure_http_server_running(void)
      ESP_ERROR_CHECK(mdns_service_init());
      ESP_ERROR_CHECK(http_server_init());
      http_server_set_ready();

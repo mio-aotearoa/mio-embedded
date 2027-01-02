@@ -1,19 +1,8 @@
-diff --git a/include/openosc/settings/theme_colors.hpp b/include/openosc/settings/theme_colors.hpp
---- a/include/openosc/settings/theme_colors.hpp
-+++ b/include/openosc/settings/theme_colors.hpp
-@@ -17,7 +17,7 @@
-     // The palette colour an element takes when theme.json gives it none of its own: its colour in
-     // Theme::defaults() (the stock accent, CH1 or generator colour) tells which.
-     static constexpr Role followed(uint32_t stock) {
--        return stock == 0x38bdf8 ? Accent : stock == 0xfacc15 ? Channel1 : stock == 0xfb923c ? Generator : Foreground;
-+        return stock == 0xf28fb8 ? Accent : stock == 0xf7b6d2 ? Channel1 : stock == 0xf6c1a8 ? Generator : Foreground;
-     }
-     // The colours into `theme`, and into each element whose colour followed the old palette; a colour of
-     // its own stays. Two palette colours can be equal: the one the stock element takes goes first.
 diff --git a/include/openosc/settings/theme.hpp b/include/openosc/settings/theme.hpp
+index eae51d5..4b94e92 100644
 --- a/include/openosc/settings/theme.hpp
 +++ b/include/openosc/settings/theme.hpp
-@@ -28,12 +28,13 @@
+@@ -28,12 +28,13 @@ struct Theme {
      // In the padding before `plot`: SRAM4 holds three themes and has no byte to spare (Theme keeps its size).
      plot::ChannelFilters filters;
      plot::Options plot;
@@ -33,10 +22,24 @@ diff --git a/include/openosc/settings/theme.hpp b/include/openosc/settings/theme
      ElementStyle elements[InstrumentModeCount][ElementCount];
      static Theme defaults(LayoutPreset layout = LayoutPreset::Cards);
      static const Theme &builtin();
+diff --git a/include/openosc/settings/theme_colors.hpp b/include/openosc/settings/theme_colors.hpp
+index df78dc9..4dbfe63 100644
+--- a/include/openosc/settings/theme_colors.hpp
++++ b/include/openosc/settings/theme_colors.hpp
+@@ -17,7 +17,7 @@ struct ThemeColors {
+     // The palette colour an element takes when theme.json gives it none of its own: its colour in
+     // Theme::defaults() (the stock accent, CH1 or generator colour) tells which.
+     static constexpr Role followed(uint32_t stock) {
+-        return stock == 0x38bdf8 ? Accent : stock == 0xfacc15 ? Channel1 : stock == 0xfb923c ? Generator : Foreground;
++        return stock == 0xf28fb8 ? Accent : stock == 0xf7b6d2 ? Channel1 : stock == 0xf6c1a8 ? Generator : Foreground;
+     }
+     // The colours into `theme`, and into each element whose colour followed the old palette; a colour of
+     // its own stays. Two palette colours can be equal: the one the stock element takes goes first.
 diff --git a/src/settings/theme_defaults.cpp b/src/settings/theme_defaults.cpp
+index 4cd5312..2e5b1c0 100644
 --- a/src/settings/theme_defaults.cpp
 +++ b/src/settings/theme_defaults.cpp
-@@ -42,9 +42,9 @@
+@@ -42,9 +42,9 @@ constexpr Theme makeTheme(LayoutPreset preset) {
                  element(ElementId::Preview).visible = true;
                  element(ElementId::Preview).y = 170;
                  element(ElementId::Preview).height = 68;
@@ -49,3 +52,18 @@ diff --git a/src/settings/theme_defaults.cpp b/src/settings/theme_defaults.cpp
              }
              if (!mode && preset == LayoutPreset::Compact) {
                  element(ElementId::Parameters).visible = false;
+diff --git a/src/ui/components/scope_styles.cpp b/src/ui/components/scope_styles.cpp
+index 8453383..155a90d 100644
+--- a/src/ui/components/scope_styles.cpp
++++ b/src/ui/components/scope_styles.cpp
+@@ -10,8 +10,8 @@ constexpr unsigned SchemeRoles = unsigned(R::Selection) + 1; // Background .. Se
+ constexpr uint32_t schemes[unsigned(ScopeScheme::Count) - 1][SchemeRoles] = {
+     // High contrast
+     {0x000000, 0x141414, 0xffffff, 0xc8c8c8, 0x404040, 0xffff00, 0x00e5ff, 0xff4dff, 0xb8b8ff, 0xffffff, 0, 0x00ff9c},
+-    // Daylight
+-    {0xf8fafc, 0xe2e8f0, 0x0f172a, 0x475569, 0xcbd5e1, 0xb45309, 0x0369a1, 0x047857, 0x6d28d9, 0x0f172a, 0, 0x1d4ed8},
++    // Daylight: a soft blush light scheme to match the stock rose dark palette.
++    {0xfdf2f7, 0xf7e3ee, 0x3b2233, 0x7a556e, 0xe9ccdc, 0xc0266a, 0x3b5b9e, 0x1f7f68, 0x7b4bb8, 0x3b2233, 0, 0xa83b78},
+     // Amber
+     {0x0d0800, 0x1f1405, 0xffc46b, 0xa87a3a, 0x3d2a10, 0xffb238, 0xff6b3d, 0xfde047, 0xe9e3d3, 0xfff1d6, 0, 0xffd27a}};
+ uint32_t themeColor(const Theme &t, R role) {

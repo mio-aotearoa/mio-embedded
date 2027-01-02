@@ -70,7 +70,7 @@ Base firmware is upstream `bve/OpenOSC` (flake input `openosc`, synced to
 thin wrapper. Local changes, if any, go in `patches/OpenOSC/`.
 
 The ZT706S generator can also play SLOOP's engines as its Arbitrary waveform.
-`patches/OpenOSC/0003` adds a SLOOP page to the generator editor: the seven
+`patches/OpenOSC/0002` adds a SLOOP page to the generator editor: the seven
 pure-DSP engines and their 92 factory presets. `firmware/zt706s/sloop_source.c`
 takes one cycle of the chosen preset at its own pitch, and the generator repeats
 it.
@@ -79,7 +79,7 @@ from the pinned `sloop-fm1` input; `patches/sloop-fm1` builds the pure-DSP
 engines only. The build wrapper generates SLOOP's tables before PlatformIO runs.
 
 The generator can also play CHOPPAH's drum break as its Arbitrary waveform.
-`patches/OpenOSC/0004` adds a DRUM page with the 16 slices of a royalty-free
+`patches/OpenOSC/0003` adds a DRUM page with the 16 slices of a royalty-free
 Amen break from the pinned `fm1-break-choppah` input. `firmware/zt706s/build.sh`
 generates the bank with CHOPPAH's `tools/prep_breaks.py`, and
 `firmware/zt706s/drum_source.c` decodes the chosen slice with the pinned

@@ -1,3 +1,2 @@
-0001-oz-and-amb-build.patch
-0002-amb-instrument.patch
-0003-amb-upstream-app-and-pages.patch
+0001-oz-amb-build-and-memory-layout.patch
+0002-amb-instrument-host.patch

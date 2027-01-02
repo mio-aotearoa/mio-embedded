@@ -1,5 +1,5 @@
 diff --git a/platformio.ini b/platformio.ini
-index 0814798..261e002 100644
+index 0814798..cf8c85d 100644
 --- a/platformio.ini
 +++ b/platformio.ini
 @@ -748,7 +748,13 @@ platform = platformio/espressif32@6.11.0
@@ -17,7 +17,7 @@ index 0814798..261e002 100644
  extra_scripts = pre:scripts/build/pre_gen_baked.py, pre:scripts/inject_wifi_env.py, pre:scripts/build/fatfs_exfat.py, pre:scripts/build/patch_lvgl_anim_uaf.py, pre:scripts/build/patch_lvgl_scroll_uaf.py, pre:scripts/build/patch_lvgl_async_del.py, pre:scripts/build/patch_lvgl_arabic.py, pre:scripts/build/patch_meshcore_txt_timestamp.py, pre:scripts/build/patch_meshcore_rx_rearm.py, pre:scripts/build/perf_lvgl.py, merge-bin.py
  custom_lvgl_o2 = core, draw, font, misc   ; LVGL's per-frame code at -O2 (scripts/build/perf_lvgl.py); widgets and extra stay -Os
  ; custom_lvgl_iram = lv_draw_sw_blend.c, lv_draw_label.c   ; off on the T-Deck: its ~6 KB of internal RAM is worth more than ~8% of a frame (on-device updates and TLS ran out)
-@@ -893,6 +899,74 @@ build_flags =
+@@ -893,6 +899,95 @@ build_flags =
    -D CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384
    -D CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
  
@@ -60,6 +60,16 @@ index 0814798..261e002 100644
 +  -I ../../firmware/tdeck-plus/periodic
 +  -I ../../third_party/neocalculator/src/apps
 +
++  ; --- RuView: on-device CSI sensing (presence, breathing, heart rate, fall) ---
++  -D WADAMESH_RUVIEW=1
++  -D CONFIG_ESP_WIFI_CSI_ENABLED=1
++  -D CONFIG_CSI_WIFI_CHANNEL=6
++  -D CONFIG_CSI_TARGET_IP=\"192.168.1.100\"
++  -D CONFIG_CSI_TARGET_PORT=5005
++  -I ../../firmware/tdeck-plus/ruview
++  -I ../../components/ruview_sense
++  -I ../../third_party/RuView/firmware/esp32-csi-node/main
++
 +  ; --- LocalSend: receive onto the card; send to a peer (HTTP protocol v2) ---
 +  -D WADAMESH_LOCALSEND=1
 +  -D WADAMESH_USB_ONLY_UPDATES=1
@@ -70,8 +80,9 @@ index 0814798..261e002 100644
 +  -I ../../firmware/tdeck-plus/downloader
 +
 +  ; --- Browser: HTML + basic CSS through the pinned TactileBrowser core ---
-+  ; Lexbor's legacy encoding tables are const (patches/TactileBrowser), so they
-+  ; live in flash instead of the ~760 KB of DRAM they would otherwise claim.
++  ; Lexbor's legacy encoding tables come from the SD card: multi_res.c is compiled
++  ; out here and firmware/tdeck-plus/browser/lexbor_enc_tables.cpp binds the
++  ; pointers to /browser/lexbor-enc.bin (patches/TactileBrowser gates them).
 +  -D WADAMESH_BROWSER=1
 +  -D LEXBOR_STATIC=1
 +  -I ../../firmware/tdeck-plus/browser
@@ -89,10 +100,20 @@ index 0814798..261e002 100644
 +  -I ../../third_party/voxel-flight
 +  -I ../../firmware/tdeck-plus/voxel_flight
 +
++  ; --- SLOOP (M-VAVE FM-1): its DIGITAL FM engine as an app ---
++  ; The DSP is SLOOP's own C from third_party/sloop-fm1 (pinned in flake.lock,
++  ; firmware/src); firmware/ has only the AppPage host and the I2S output.
++  ; build/sloop holds felucca_tables.h, which firmware/tdeck-plus/build.sh
++  ; generates with SLOOP's tools/gen_tables.py before pio runs.
++  -D WADAMESH_SLOOP=1
++  -I ../../third_party/sloop-fm1/firmware/src
++  -I ../../build/sloop
++  -I ../../firmware/tdeck-plus/sloop
++
  build_src_filter =
    +<*.cpp>
    +<*.c>
-@@ -903,6 +977,57 @@ build_src_filter =
+@@ -903,6 +998,65 @@ build_src_filter =
    +<ui-touch/*.cpp>
    +<ui-touch/*.c>
    +<../variants/lilygo_tdeck/*.cpp>
@@ -106,6 +127,11 @@ index 0814798..261e002 100644
 +  +<../../../firmware/tdeck-plus/common/*.cpp>
 +  +<../../../firmware/tdeck-plus/esp32ai/*.cpp>
 +  +<../../../firmware/tdeck-plus/periodic/*.cpp>
++  +<../../../firmware/tdeck-plus/ruview/*.cpp>
++  +<../../../components/ruview_sense/ruview_sense.c>
++  +<../../../third_party/RuView/firmware/esp32-csi-node/main/csi_collector.c>
++  +<../../../third_party/RuView/firmware/esp32-csi-node/main/stream_sender.c>
++  +<../../../third_party/RuView/firmware/esp32-csi-node/main/edge_processing.c>
 +  +<../../../firmware/tdeck-plus/localsend/*.cpp>
 +  +<../../../firmware/tdeck-plus/downloader/*.cpp>
 +  +<../../../firmware/tdeck-plus/browser/*.cpp>
@@ -116,6 +142,8 @@ index 0814798..261e002 100644
 +  +<../../../firmware/tdeck-plus/arcade3d/*.cpp>
 +  +<../../../third_party/voxel-flight/*.cpp>
 +  +<../../../firmware/tdeck-plus/voxel_flight/*.cpp>
++  +<../../../firmware/tdeck-plus/sloop/*.cpp>
++  +<../../../firmware/tdeck-plus/sloop/*.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/src/*.cpp>
 +  +<../../../build/duktape/duktape.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/core/*.c>
@@ -128,6 +156,7 @@ index 0814798..261e002 100644
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/dom/*.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/dom/interfaces/*.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/*.c>
++  -<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/encoding/multi_res.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/engine/*.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/html/*.c>
 +  +<../../../third_party/TactileBrowser/tactilebrowser_core/lexbor/source/lexbor/html/interfaces/*.c>

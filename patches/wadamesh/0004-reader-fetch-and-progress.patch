@@ -1,16 +1,8 @@
 diff --git a/src/ui-touch/UITask.cpp b/src/ui-touch/UITask.cpp
-index abdab36..2fe6b1d 100644
+index 83b6e39..e40f959 100644
 --- a/src/ui-touch/UITask.cpp
 +++ b/src/ui-touch/UITask.cpp
-@@ -37303,6 +37303,7 @@ static const char    kReaderHomeUrl[] = "sd:/home.htm";
- static const char    kReaderChangelogUrl[] = "http://wadamesh.com/changelog.html";
- static lv_obj_t*     s_reader_root   = nullptr;
- static lv_obj_t*     s_reader_url_ta = nullptr;
-+
- static lv_obj_t*     s_reader_go     = nullptr;
- static lv_obj_t*     s_reader_editbtn= nullptr;    // floating "edit URL" button (shown while reading)
- static lv_obj_t*     s_reader_scroll = nullptr;    // flex-column body container (holds text + link labels)
-@@ -37321,7 +37322,7 @@ static auto&         s_reader_pending_url = psramStatic<char[300]>();
+@@ -37327,7 +37327,7 @@ static auto&         s_reader_pending_url = psramStatic<char[300]>();
  static char          s_reader_msg[110] = "";       // status text (worker writes, UI shows)
  static TaskHandle_t  s_reader_task    = nullptr;
  static bool          s_reader_pristine = false;    // URL field still holds the untouched default
@@ -19,7 +11,7 @@ index abdab36..2fe6b1d 100644
  static const size_t  kReaderTextCap =  60 * 1024;  // max extracted text we keep
  // Links found on the page: byte range in s_reader_text + resolved absolute href.
  using ReaderLink = ReaderContent::Link;
-@@ -37488,28 +37489,82 @@ static void readerFetchBody() {
+@@ -37494,28 +37494,82 @@ static void readerFetchBody() {
    if (!raw) { rawcap = 24 * 1024; raw = (uint8_t*)heap_caps_malloc(rawcap, MALLOC_CAP_SPIRAM); }
    int code = -1; size_t total = 0; bool source_ok = false;
    ReaderLocalResult local_result = ReaderLocalResult::NoStorage;
@@ -63,7 +55,8 @@ index abdab36..2fe6b1d 100644
 +        code = fetch.httpCode();
 +        snprintf(result_msg, sizeof result_msg, "%s",
 +                 fetch_error[0] ? fetch_error : "Fetch failed");
-+      }
+       }
+-      httpc.end();
 +      fetch.close();
 +#else
 +      // Preserve the upstream reader path on boards that do not compile the
@@ -103,8 +96,7 @@ index abdab36..2fe6b1d 100644
 +        }
 +        httpc.end();
 +        break;
-       }
--      httpc.end();
++      }
 +#endif
      }
    }
@@ -112,7 +104,7 @@ index abdab36..2fe6b1d 100644
    if (!raw) snprintf(result_msg, sizeof result_msg, "Out of memory");
    else if (source_ok && total >= 2 && raw[0] == 0x1f && (uint8_t)raw[1] == 0x8b)
      snprintf(result_msg, sizeof result_msg, "Page is gzip-compressed \xe2\x80\x94 not supported yet");
-@@ -37568,9 +37623,9 @@ static void readerFetchBody() {
+@@ -37574,9 +37628,9 @@ static void readerFetchBody() {
      else if (local_result == ReaderLocalResult::ReadFailed) snprintf(result_msg, sizeof result_msg, "Couldn't read SD file");
      else snprintf(result_msg, sizeof result_msg, "SD file not found");
    }
@@ -125,7 +117,7 @@ index abdab36..2fe6b1d 100644
    if (raw) heap_caps_free(raw);
    if (generation == s_reader_generation) {
      s_reader_ok = result_ok;
-@@ -37706,7 +37761,26 @@ static void readerShowMessage(const char* msg, uint32_t color) {
+@@ -37712,7 +37766,26 @@ static void readerShowMessage(const char* msg, uint32_t color) {
    lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN);
    lv_label_set_text(l, msg);
  }
@@ -153,7 +145,7 @@ index abdab36..2fe6b1d 100644
  // Rebuild the body: flowing text split into paragraph labels + tappable link labels.
  static void readerRenderBody() {
    if (!s_reader_scroll) return;
-@@ -82142,7 +82216,10 @@ static void refreshStatusLabels() {
+@@ -82221,7 +82294,10 @@ static void refreshStatusLabels() {
        readerStart(pending_url);
      } else {
        if (s_reader_status) lv_label_set_text(s_reader_status, s_reader_msg);
@@ -161,7 +153,7 @@ index abdab36..2fe6b1d 100644
 +      if (s_reader_busy) {
 +        // Keep the body in sync with Connecting / Downloading / redirect stages.
 +        readerShowLoading();
-+      } else if (!s_reader_busy) {          // the fetch finished
++      } else {                              // the fetch finished
          if (s_reader_ok) {                  // …with a page
            readerRenderBody();
            readerSetAddrExpanded(false);     // collapse the address bar -> fullscreen reading
