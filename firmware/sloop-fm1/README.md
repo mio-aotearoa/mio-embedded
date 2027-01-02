@@ -57,17 +57,19 @@ How the two fit in one image (numbers from the build):
 * **Upstream reuse.** AMB-1's `app.c`, `project.c` and `ui.c` compile as
   `amb_app.o` against a small SLOOP platform shim. Only its pixel blend helper
   is bridged to SLOOP's canvas (`patches/fm1-amb/0002`).
-* **Flash.** SLOOP is compiled with `-Oz` instead of `-Os`: 13.3 KB less. AMB-1
-  is compiled separately with the AC79 float unit (`-mfprev1`, `amb.o` at `-Os`).
-  The image is 580,540 B, inside the 581,564 B XIP region.
-* **RAM.** AMB-1's statics add to SLOOP's: 96,844 B of 98,304 B.
-* **Pool.** AMB-1's 262 KB of working buffers (`.ambpool`) sit on SLOOP's
+* **Flash.** SLOOP is compiled with `-Oz` instead of `-Os` (plus `-flto`,
+  `--gc-sections`, `--icf=safe`, and the machine outliner when linking with
+  `ld.lld`). AMB-1 is compiled separately with the AC79 float unit (`-mfprev1`,
+  `amb.o` at `-Os`). The image is 576,392 B, inside the 581,564 B XIP region.
+* **RAM.** AMB-1's statics add to SLOOP's (with its 3 KB render mix buffers
+  moved to `.ambpool`): 93,764 B of 98,304 B.
+* **Pool.** AMB-1's 266 KB of working buffers (`.ambpool`) sit on SLOOP's
   `.pool` address (0x01C20000). Only one instrument plays at a time. SLOOP's
   project is saved to flash when ENV hands the machine over, before AMB-1
   touches that memory. Giving the machine back restarts the chip (about one
   second): SLOOP then boots clean, as after a power-on. The 240 x 144 canvas
   sits in `.canvas` just past `.ambpool` (so drawing and audio never share
-  bytes), and moved SLOOP buffers bring the pool budget to 331,944 B of
+  bytes), and moved SLOOP buffers bring the pool budget to 335,016 B of
   344,064 B.
 
 ### Panel, AMB-1 mode

@@ -1,5 +1,5 @@
 diff --git a/app/dsp/amb.c b/app/dsp/amb.c
-index d457e0d..696af46 100644
+index d457e0d..55bbe75 100644
 --- a/app/dsp/amb.c
 +++ b/app/dsp/amb.c
 @@ -7,7 +7,10 @@
@@ -14,3 +14,12 @@ index d457e0d..696af46 100644
  #endif
  #define BARRIER() __asm__ volatile("" ::: "memory")
  
+@@ -1432,7 +1435,7 @@ static void drain(void)
+ 
+ /* --------------------------------------------------------------- render --- */
+ #define BLK 256
+-static float mixl[BLK], mixr[BLK], rsend[BLK], esend[BLK];
++static float mixl[BLK] EN_POOL, mixr[BLK] EN_POOL, rsend[BLK] EN_POOL, esend[BLK];
+ 
+ /* the pad's bus: a 12 dB low-pass, darker than it sounds on paper (Brian Eno darkened everything: the
+  * Synthi's filter below half, then tape). No chorus: a modulated delay against pure tones beats (on
