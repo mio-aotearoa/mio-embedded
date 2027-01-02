@@ -127,7 +127,9 @@ Do not land pure formatting-only diffs in patches.
   `FL_AMB` flash sector (`fm1_flash.h`), and buffer relocations off `.pool`;
   `0002` the AMB-1 instrument host (`amb_mode.c/.h`) and its hooks in
   `felucca.c`, `audio.c`, `gfx.c`, `main.c`, `ui_draw.c`, and `ui_input.c`
-  (FM-1 build only).
+  (FM-1 build only); `0003` zero-loss flash reductions (−12.5 KB: deduplicated
+  `DS_KITS` sound pool, unpadded ASCII+`Ü` BDF fonts, long-run splash RLE,
+  parallel icon maps, `uint16_t` `LFO_HZ_X100`, outliner reruns + merge-functions).
 * **OpenOSC** — `0001` soft rose/plum stock dark palette and matching Daylight
   blush light palette; `0002` SLOOP’s engine presets as a generator source
   (`OPENOSC_SLOOP`, `zt706s_firmware` only); `0003` CHOPPAH’s 16-slice drum

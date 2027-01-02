@@ -58,9 +58,12 @@ How the two fit in one image (numbers from the build):
   `amb_app.o` against a small SLOOP platform shim. Only its pixel blend helper
   is bridged to SLOOP's canvas (`patches/fm1-amb/0002`).
 * **Flash.** SLOOP is compiled with `-Oz` instead of `-Os` (plus `-flto`,
-  `--gc-sections`, `--icf=safe`, and the machine outliner when linking with
-  `ld.lld`). AMB-1 is compiled separately with the AC79 float unit (`-mfprev1`,
-  `amb.o` at `-Os`). The image is 576,392 B, inside the 581,564 B XIP region.
+  `--gc-sections`, `--icf=safe`, merge-functions, and the machine outliner when
+  linking with `ld.lld`), with zero-loss table reductions in `0003` (pooled drum
+  kit recipes, unpadded ASCII+`Ü` BDF fonts, long-run splash RLE, parallel icon
+  maps, `uint16_t` `LFO_HZ_X100`). AMB-1 is compiled separately with the AC79
+  float unit (`-mfprev1`, `amb.o` at `-Os`). The image is 563,900 B, inside the
+  581,564 B XIP region (17.2 KB free).
 * **RAM.** AMB-1's statics add to SLOOP's (with its 3 KB render mix buffers
   moved to `.ambpool`): 93,764 B of 98,304 B.
 * **Pool.** AMB-1's 266 KB of working buffers (`.ambpool`) sit on SLOOP's
