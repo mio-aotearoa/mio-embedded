@@ -54,6 +54,7 @@ EXPECTED=(
     fm1-base
     choppah-sdk
     fm1-break-choppah
+    m-bootloader
 )
 
 stamp="$(python3 - "$ROOT/flake.lock" <<'PY'

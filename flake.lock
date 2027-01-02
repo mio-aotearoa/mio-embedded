@@ -239,6 +239,22 @@
         "type": "github"
       }
     },
+    "m-bootloader": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798390865,
+        "narHash": "sha256-1cEKMKJujrO7uQ8hAZIHWFdztFLdmazFVVFhL6P9erQ=",
+        "owner": "tidelands",
+        "repo": "m-bootloader",
+        "rev": "a73fa44d07bc9ae5125105716f189f50bca7d0f0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tidelands",
+        "repo": "m-bootloader",
+        "type": "github"
+      }
+    },
     "neocalculator": {
       "flake": false,
       "locked": {
@@ -338,6 +354,7 @@
         "lexbor": "lexbor",
         "lvgl": "lvgl",
         "lvgl-pinyin-ime": "lvgl-pinyin-ime",
+        "m-bootloader": "m-bootloader",
         "neocalculator": "neocalculator",
         "nixpkgs": "nixpkgs",
         "openosc": "openosc",

@@ -147,6 +147,11 @@
       url = "github:profikid/fm1-break-choppah/621645f7d6ed43a1ec2a048ad9c38f40a4493b1a";
       flake = false;
     };
+    # m-bootloader: open-source bootloader for the M-VAVE FM-1 (JieLi AC791N).
+    m-bootloader = {
+      url = "github:tidelands/m-bootloader";
+      flake = false;
+    };
   };
 
   outputs =
@@ -178,6 +183,7 @@
       pi32v2-isa,
       choppah-sdk,
       fm1-break-choppah,
+      m-bootloader,
       ...
     }:
     let
@@ -238,6 +244,7 @@
               cp -r ${fm1-base} $out/fm1-base
               cp -r ${choppah-sdk} $out/choppah-sdk
               cp -r ${fm1-break-choppah} $out/fm1-break-choppah
+              cp -r ${m-bootloader} $out/m-bootloader
               chmod -R u+w $out/TactileBrowser
               rm -rf $out/TactileBrowser/tactilebrowser_core/elk \
                 $out/TactileBrowser/tactilebrowser_core/lvgl \
@@ -403,6 +410,11 @@
             ac79Sdk = import ./firmware/sloop-fm1/ac79-sdk.nix { inherit pkgs; };
           };
 
+          mBootloader = import ./firmware/sloop-fm1/m-bootloader.nix {
+            inherit pkgs m-bootloader system;
+            pi32v2-llvm = pi32v2.pi32v2-llvm;
+          };
+
           sloopBuilder = pkgs.writeShellApplication {
             name = "sloop-build";
             runtimeInputs = [
@@ -448,6 +460,7 @@
           pi32v2-llvm = pi32v2.pi32v2-llvm;
           pi32v2-toolchain = pi32v2.pi32v2-toolchain;
           sloop-firmware = sloopFirmware;
+          m-bootloader = mBootloader;
         }
       );
 
