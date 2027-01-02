@@ -55,6 +55,7 @@ project_input() {
         lvgl_pinyin_ime) echo "lvgl-pinyin-ime" ;;
         neocalculator) echo "neocalculator" ;;
         RuView) echo "ruview" ;;
+        sloop-fm1-amb) echo "sloop-fm1" ;;
         *) echo "$1" ;;
     esac
 }
@@ -168,23 +169,32 @@ revert_patch() {
 }
 
 do_apply() {
-    local p="$1" dir patch
+    local p="$1" dir patch patches=() i next=0
     sync_sources
     check_project "$p"
     dir="$(project_dir "$p")"
-    # The tree may already carry the whole series (a rebuild after an earlier
-    # apply), which keeps the build repeatable without a reset.
-    if series_applied "$dir" "$p"; then
-        info "patches/$p already applied"
-        return 0
-    fi
-    info "applying patches/$p"
     while IFS= read -r patch; do
         [ -n "$patch" ] || continue
         case "$patch" in \#*) continue ;; esac
         [ -f "$PATCH_ROOT/$p/$patch" ] || die "patches/$p/$patch listed in series but missing"
-        apply_patch "$dir" "$PATCH_ROOT/$p/$patch"
+        patches+=("$patch")
     done < "$(series_file "$p")"
+    # Later patches can change the context of earlier ones. Start after the
+    # newest applied patch, whose own context is still intact.
+    for ((i=${#patches[@]}-1; i>=0; i--)); do
+        if git_apply_in "$dir" --check --reverse "$PATCH_ROOT/$p/${patches[i]}" >/dev/null 2>&1; then
+            next=$((i + 1))
+            break
+        fi
+    done
+    if [ "$next" -eq "${#patches[@]}" ]; then
+        info "patches/$p already applied"
+        return 0
+    fi
+    info "applying patches/$p"
+    for ((i=next; i<${#patches[@]}; i++)); do
+        apply_patch "$dir" "$PATCH_ROOT/$p/${patches[i]}"
+    done
 }
 
 do_revert() {

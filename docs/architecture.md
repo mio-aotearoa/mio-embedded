@@ -96,7 +96,14 @@ repeating slice, not a multi-step drum machine or pad/FX interface.
 Base firmware is upstream `isod89/sloop-fm1` (flake input `sloop-fm1`, synced to
 `third_party/sloop-fm1`). The FM-1 has a JieLi AC79 SoC, so this build shares
 nothing with the ESP32 targets. `firmware/sloop-fm1/build.sh` is the thin
-wrapper; local changes, if any, go in `patches/sloop-fm1/`.
+wrapper, and the device patches live in `patches/sloop-fm1-amb/`.
+
+The standard FM-1 build restores the icon atlas with the existing UPKR boot
+data. USB serial builds keep the atlas in flash to leave RAM for serial
+buffers. After the splash releases the shared pool, SLOOP expands its sine
+table into low RAM and its FM6 exponent table into the instrument pool.
+Switching to AMB-1 reuses that pool. Returning to SLOOP reboots and restores
+the table.
 
 SLOOP's pure-DSP engines also run on the T-Deck Plus as a Drawer app: the app
 there is a host (`firmware/tdeck-plus/sloop/`) that compiles SLOOP's own C from
